@@ -41,7 +41,8 @@ public class Lexer()
         ["ns"] = TokenType.Ns,
         ["default"] = TokenType.Default,
         ["continue"] = TokenType.Continue,
-        ["break"] = TokenType.Break
+        ["break"] = TokenType.Break,
+        ["xor"] = TokenType.Xor
     };
 
     public List<Token> Lex(string source)
@@ -424,6 +425,42 @@ public class Lexer()
                     column++;
                     continue;
                 }
+            }
+
+            if (c == '&')
+            {
+                if (i < source.Length - 1 && source[i+1] == '&')
+                {
+                    tokens.Add(new Token(
+                        TokenType.And,
+                        "&&",
+                        line,
+                        column
+                    ));
+                    i += 2;
+                    column += 2;
+                    continue;
+                }
+                else
+                    throw new Exception($"Unknown character: {c}");
+            }
+
+            if (c == '|')
+            {
+                if (i < source.Length - 1 && source[i+1] == '|')
+                {
+                    tokens.Add(new Token(
+                        TokenType.Or,
+                        "||",
+                        line,
+                        column
+                    ));
+                    i += 2;
+                    column += 2;
+                    continue;
+                }
+                else
+                    throw new Exception($"Unknown character: {c}");
             }
 
             switch (c)

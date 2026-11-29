@@ -68,6 +68,9 @@ public enum TokenType
     RightBrace,
     LeftBracket,
     RightBracket,
+    And,
+    Or,
+    Xor,
     EOF
 }
 
