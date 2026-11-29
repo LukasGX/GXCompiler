@@ -71,6 +71,7 @@ public enum TokenType
     And,
     Or,
     Xor,
+    Pipe,
     EOF
 }
 

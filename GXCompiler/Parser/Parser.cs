@@ -60,7 +60,7 @@ public partial class Parser(List<Token> tks)
 
                 default:
                     throw new Exception(
-                        $"Unerwartetes Token: {Current.TokenType}"
+                        $"Unexpected Token: {Current.TokenType}"
                     );
             }
         }
@@ -142,6 +142,16 @@ public partial class Parser(List<Token> tks)
         }
         else if (t == TokenType.Bool)
             return ParseBoolDeclaration();
+        else if (t == TokenType.If)
+            return ParseIfStmnt();
+        else if (t == TokenType.Else)
+            return ParseElseStmnt();
+        else if (t == TokenType.Switch)
+            return ParseSwitchStmnt();
+        else if (t == TokenType.Case)
+            return ParseCaseStmnt();
+        else if (t == TokenType.Default)
+            return ParseDefaultStmnt();
 
         throw new Exception($"Unexpected token: {Current.TokenType}");
     }

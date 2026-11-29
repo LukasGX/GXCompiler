@@ -124,10 +124,88 @@ public class ShoutNode : StatementNode
 
 public class ExitNode : StatementNode
 {
-
     public override void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}ExitNode");
+    }
+}
+
+public class IfNode(ExpressionNode condition, BlockNode body) : StatementNode
+{
+    public ExpressionNode Condition = condition;
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}IfNode");
+
+        Condition?.Display(indent + (isLast ? "    " : "│   "), false);
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class ElseIfNode(ExpressionNode condition, BlockNode body) : StatementNode
+{
+    public ExpressionNode Condition = condition;
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}ElseIfNode");
+
+        Condition?.Display(indent + (isLast ? "    " : "│   "), false);
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class ElseNode(BlockNode body) : StatementNode
+{
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}ElseNode");
+
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class SwitchNode(IdentifierNode identifier, BlockNode body) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}SwitchNode: {Identifier.Name}");
+
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class CaseNode(ExpressionNode expression, BlockNode body) : StatementNode
+{
+    public ExpressionNode Expression = expression;
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}CaseNode");
+
+        Expression?.Display(indent + (isLast ? "    " : "│   "), false);
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class DefaultNode(BlockNode body) : StatementNode
+{
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}DefaultNode");
+
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
 
@@ -271,6 +349,96 @@ public class PowerNode : ExpressionNode
 public class NotNode : ExpressionNode
 {
     public readonly string Value = "!";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class AndNode : ExpressionNode
+{
+    public readonly string Value = "&&";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class OrNode : ExpressionNode
+{
+    public readonly string Value = "||";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class XorNode : ExpressionNode
+{
+    public readonly string Value = "xor";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class EqualNode : ExpressionNode
+{
+    public readonly string Value = "==";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class NotEqualNode : ExpressionNode
+{
+    public readonly string Value = "!=";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class LowerNode : ExpressionNode
+{
+    public readonly string Value = "<";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class LowerOrEqualNode : ExpressionNode
+{
+    public readonly string Value = "<=";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class GreaterNode : ExpressionNode
+{
+    public readonly string Value = ">";
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
+    }
+}
+
+public class GreaterOrEqualNode : ExpressionNode
+{
+    public readonly string Value = ">=";
 
     public override void Display(string indent = "", bool isLast = true)
     {

@@ -460,7 +460,17 @@ public class Lexer()
                     continue;
                 }
                 else
-                    throw new Exception($"Unknown character: {c}");
+                {
+                    tokens.Add(new Token(
+                        TokenType.Pipe,
+                        "|",
+                        line,
+                        column
+                    ));
+                    i += 2;
+                    column += 2;
+                    continue;
+                }
             }
 
             switch (c)

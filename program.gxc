@@ -1,5 +1,16 @@
 entrypoint() {
-    out "abc";
-    exit;
-    shout "abc";
+    str x = "abc";
+
+    switch (x) {
+        default {
+            out "neither";
+        }
+        case "abc" {
+            out "abc";
+        }
+
+        case "def" {
+            out "def";
+        }
+    }
 }
