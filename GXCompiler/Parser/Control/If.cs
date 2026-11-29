@@ -7,12 +7,8 @@ namespace GXCompiler.GXParser;
 
 public partial class Parser
 {
-    private IfNode ParseIfStmnt()
+    private List<Token> GetCondition()
     {
-        Advance();
-
-        Expect(TokenType.LeftParen);
-
         List<Token> conditionTokens = [];
 
         while (Current.TokenType != TokenType.RightParen && Current.TokenType != TokenType.EOF)
@@ -35,11 +31,22 @@ public partial class Parser
             ));
         }
 
-        Expect(TokenType.RightParen);
-        Expect(TokenType.LeftBrace);
-
         if (conditionTokens.Count == 0)
             throw new Exception("Condition cannot be empty");
+
+        return conditionTokens;
+    }
+
+    private IfNode ParseIfStmnt()
+    {
+        Advance();
+
+        Expect(TokenType.LeftParen);
+
+        List<Token> conditionTokens = GetCondition();
+
+        Expect(TokenType.RightParen);
+        Expect(TokenType.LeftBrace);
 
         BlockNode body = ParseBlock();
         Expect(TokenType.RightBrace);

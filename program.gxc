@@ -1,16 +1,6 @@
 entrypoint() {
-    str x = "abc";
-
-    switch (x) {
-        default {
-            out "neither";
-        }
-        case "abc" {
-            out "abc";
-        }
-
-        case "def" {
-            out "def";
-        }
+    str[] strings = ["Lorem", "ipsum", "dolor"];
+    iterate (strings | element) {
+        out element;
     }
 }

@@ -209,6 +209,52 @@ public class DefaultNode(BlockNode body) : StatementNode
     }
 }
 
+public class RepeatNode(ExpressionNode count, IdentifierNode? output, BlockNode body) : StatementNode
+{
+    public ExpressionNode Count = count;
+    public IdentifierNode Output = output ?? new("i");
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}RepeatNode");
+
+        Count?.Display(indent + (isLast ? "    " : "│   "), false);
+        Output?.Display(indent + (isLast ? "    " : "│   "), false);
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class IterateNode(IdentifierNode arr, IdentifierNode? output, BlockNode body) : StatementNode
+{
+    public IdentifierNode Array = arr;
+    public IdentifierNode Output = output ?? new("e");
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}IterateNode");
+
+        Array?.Display(indent + (isLast ? "    " : "│   "), false);
+        Output?.Display(indent + (isLast ? "    " : "│   "), false);
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class WhileNode(ExpressionNode condition, BlockNode body) : StatementNode
+{
+    public ExpressionNode Condition = condition;
+    public BlockNode Body = body;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}WhileNode");
+
+        Condition.Display(indent + (isLast ? "    " : "│   "), true);
+        Body.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
 // Expressions
 public class LiteralNode(object value) : ExpressionNode
 {
