@@ -1,6 +1,5 @@
 entrypoint() {
-    str[] strings = ["Lorem", "ipsum", "dolor"];
-    iterate (strings | element) {
-        out element;
+    while (true) {
+        out "Hello World";
     }
 }

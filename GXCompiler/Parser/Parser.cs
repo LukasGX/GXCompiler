@@ -156,6 +156,8 @@ public partial class Parser(List<Token> tks)
             return ParseRepeatStmnt();
         else if (t == TokenType.Iterate)
             return ParseIterateStmnt();
+        else if (t == TokenType.While)
+            return ParseWhileStmnt();
 
         throw new Exception($"Unexpected token: {Current.TokenType}");
     }

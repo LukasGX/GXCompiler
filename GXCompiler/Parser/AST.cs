@@ -250,7 +250,7 @@ public class WhileNode(ExpressionNode condition, BlockNode body) : StatementNode
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}WhileNode");
 
-        Condition.Display(indent + (isLast ? "    " : "│   "), true);
+        Condition.Display(indent + (isLast ? "    " : "│   "), false);
         Body.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
