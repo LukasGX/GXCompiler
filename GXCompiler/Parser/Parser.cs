@@ -54,9 +54,9 @@ public partial class Parser(List<Token> tks)
                 //     program.Classes.Add(ParseClass());
                 //     break;
 
-                // case TokenType.Hashtag:
-                //     ParseDirective();
-                //     break;
+                case TokenType.Hashtag:
+                    program.Directives.Add(ParseDirective());
+                    break;
 
                 default:
                     throw new Exception(

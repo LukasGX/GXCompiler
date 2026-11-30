@@ -16,6 +16,7 @@ public class ProgramNode : AstNode
 {
     public EntrypointNode? Entrypoint = null;
     public List<ClassNode> Classes = [];
+    public List<DirectiveNode> Directives = [];
     public List<StatementNode> Statements { get; set; } = [];
 
     public override void Display(string indent = "", bool isLast = true)
@@ -29,6 +30,7 @@ public class ProgramNode : AstNode
 
         children.AddRange(Classes);
         children.AddRange(Statements);
+        children.AddRange(Directives);
 
         for (int i = 0; i < children.Count; i++)
         {
@@ -94,6 +96,23 @@ public class VariableDeclarationNode(string type, string name, ExpressionNode ex
         Console.WriteLine($"{childIndent}├── Name: {Name}");
 
         Value?.Display(childIndent, true);
+    }
+}
+
+// Compiler instructions
+public class DirectiveNode(string type, string value) : StatementNode
+{
+    public string Type = type;
+    public string Value = value;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}DirectiveNode");
+
+        string childIndent = indent + (isLast ? "    " : "│   ");
+
+        Console.WriteLine($"{childIndent}├── Type: {Type}");
+        Console.WriteLine($"{childIndent}└── Value: {Value}");
     }
 }
 

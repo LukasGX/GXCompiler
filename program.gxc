@@ -1,3 +1,5 @@
+#ns test
+
 entrypoint() {
     while (true) {
         out "Hello World";
