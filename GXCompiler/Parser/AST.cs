@@ -38,9 +38,9 @@ public class ProgramNode : AstNode
 }
 
 // Entrypoint
-public class EntrypointNode : StatementNode
+public class EntrypointNode(BlockNode body) : StatementNode
 {
-    public BlockNode Body { get; set; } = new();
+    public BlockNode Body = body;
 
     public override void Display(string indent = "", bool isLast = true)
     {

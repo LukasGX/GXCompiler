@@ -79,10 +79,7 @@ public partial class Parser(List<Token> tks)
 
         Expect(TokenType.RightBrace);
 
-        return new EntrypointNode
-        {
-            Body = body
-        };
+        return new EntrypointNode(body);
     }
 
     private BlockNode ParseBlock()
