@@ -1,5 +1,6 @@
 using GXCompiler.GXLexer;
 using GXCompiler.GXParser;
+using GXCompiler.GXValidator;
 
 namespace GXCompiler;
 
@@ -15,5 +16,8 @@ public static class Program {
 
 		AstNode rootNode = parser.Parse();
 		rootNode.Display();
+
+		Validator validator = new();
+		validator.Validate(rootNode);
 	}
 }

@@ -1,7 +1,3 @@
-#ns test
-
 entrypoint() {
-    while (true) {
-        out "Hello World";
-    }
+    str b = "Hello " + "World";
 }
