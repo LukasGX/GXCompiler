@@ -2,4 +2,5 @@
 
 entrypoint() {
     str b = "Hello " + "World";
+    str[] x = ["a", "c"];
 }

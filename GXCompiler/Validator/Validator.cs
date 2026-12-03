@@ -71,6 +71,18 @@ public class Validator
                 ValidateDefault(defaultn);
                 break;
 
+            case RepeatNode repeat:
+                ValidateRepeat(repeat);
+                break;
+
+            case IterateNode iterate:
+                ValidateIterate(iterate);
+                break;
+            
+            case WhileNode whilen:
+                ValidateWhile(whilen);
+                break;
+
             case NumberNode:
                 break;
 
@@ -84,6 +96,9 @@ public class Validator
                 if (SymbolTable.Lookup(identifier.Name) is null)
                     throw new Exception($"Unknown identifier '{identifier.Name}'.");
                 break;
+
+            default:
+                throw new Exception($"Unexpected node {node.GetType()}");
         }
     }
 
@@ -198,9 +213,9 @@ public class Validator
 
         string identifierType = GetExpressionType(node.Identifier);
 
-        if (identifierType != "Str" ||
-            identifierType != "Int" ||
-            identifierType != "Dec" ||
+        if (identifierType != "Str" &&
+            identifierType != "Int" &&
+            identifierType != "Dec" &&
             identifierType != "Bool"
         )
             throw new Exception($"Switch identifier cannot be {identifierType}.");
@@ -214,9 +229,9 @@ public class Validator
 
         string identifierType = GetExpressionType(node.Expression);
 
-        if (identifierType != "Str" ||
-            identifierType != "Int" ||
-            identifierType != "Dec" ||
+        if (identifierType != "Str" &&
+            identifierType != "Int" &&
+            identifierType != "Dec" &&
             identifierType != "Bool"
         )
             throw new Exception($"Case expression cannot be {identifierType}.");
@@ -226,6 +241,46 @@ public class Validator
 
     private void ValidateDefault(DefaultNode node)
     {
+        ValidateBlock(node.Body);
+    }
+
+    private void ValidateRepeat(RepeatNode node)
+    {
+        Validate(node.Count);
+
+        string countType = GetExpressionType(node.Count);
+
+        if (countType != "Int" &&
+            countType != "Dec"
+        )
+            throw new Exception($"Repeat count cannot be {countType}.");
+
+        ValidateBlock(node.Body);
+    }
+
+    private void ValidateIterate(IterateNode node)
+    {
+        Validate(node.Array);
+
+        string arrType = GetExpressionType(node.Array);
+
+        if (!arrType.EndsWith("[]"))
+            throw new Exception($"Cannot iterate over {arrType}");
+
+        ValidateBlock(node.Body);
+    }
+
+    private void ValidateWhile(WhileNode node)
+    {
+        Validate(node.Condition);
+
+        string conditionType = GetExpressionType(node.Condition);
+
+        if (conditionType != "Bool")
+            throw new Exception(
+                $"While condition must be Bool, got {conditionType}."
+            );
+
         ValidateBlock(node.Body);
     }
     
@@ -244,6 +299,8 @@ public class Validator
             return "Bool";
         else if (node is LiteralNode)
             return "Str";
+        else if (node is ArrayNode arn)
+            return arn.Type; // e.g. Str[]
         else if (node is IdentifierNode identifier)
         {
             return SymbolTable.Lookup(identifier.Name)?.Type
