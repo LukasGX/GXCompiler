@@ -1,3 +1,5 @@
+#ns abc
+
 entrypoint() {
     str b = "Hello " + "World";
 }
