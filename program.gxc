@@ -3,4 +3,8 @@
 entrypoint() {
     str b = "Hello " + "World";
     str[] x = ["a", "c"];
+
+    while (b) {
+        out "v";
+    }
 }

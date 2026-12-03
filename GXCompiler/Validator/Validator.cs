@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using GXCompiler.GXParser;
 
 namespace GXCompiler.GXValidator;
@@ -8,8 +9,24 @@ public class Validator
 {
     private SymbolTable SymbolTable = new();
     private string? Namespace = null;
+    List<Exception> Errors = [];
 
-    public void Validate(AstNode node)
+    public void Val(AstNode node)
+    {
+        Validate(node);
+
+        if (Errors.Count > 0)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            foreach (Exception e in Errors)
+                Console.WriteLine("Error: " + e.Message);
+            Console.ResetColor();
+
+            throw new Exception("There were errors found while validating.");
+        }
+    }
+
+    private void Validate(AstNode node)
     {
         switch (node)
         {
@@ -92,20 +109,34 @@ public class Validator
             case LiteralNode:
                 break;
 
+            case ArrayNode arn:
+                ValidateArray(arn);
+                break;
+
+            case BinaryExpressionNode:
+                break;
+
+            case ExpressionSequenceNode:
+                break;
+
             case IdentifierNode identifier:
                 if (SymbolTable.Lookup(identifier.Name) is null)
-                    throw new Exception($"Unknown identifier '{identifier.Name}'.");
+                    Errors.Add(new Exception($"Unknown identifier '{identifier.Name}'."));
                 break;
 
             default:
-                throw new Exception($"Unexpected node {node.GetType()}");
+                Errors.Add(new Exception($"Unexpected node {node.GetType()}"));
+                break;
         }
     }
 
     private void ValidateProgram(ProgramNode node)
     {
         if (node.Entrypoint is null)
-            throw new Exception("No entrypoint found.");
+        {
+            Errors.Add(new Exception("No entrypoint found."));
+            return;
+        }
 
         Validate(node.Entrypoint);
     }
@@ -126,7 +157,7 @@ public class Validator
     private void ValidateVariableDeclaration(VariableDeclarationNode node)
     {
         if (SymbolTable.Lookup(node.Name) is not null)
-            throw new Exception($"Variable {node.Name} already exists.");
+            Errors.Add(new Exception($"Variable {node.Name} already exists."));
 
         if (node.Value is not null)
         {
@@ -135,9 +166,9 @@ public class Validator
             string valueType = GetExpressionType(node.Value);
 
             if (valueType != node.Type)
-                throw new Exception(
+                Errors.Add(new Exception(
                     $"Cannot assign {valueType} to {node.Type}."
-                );
+                ));
         }
 
         SymbolTable.Declare(
@@ -150,12 +181,12 @@ public class Validator
         if (node.Type == "ns")
         {
             if (Namespace is not null)
-                throw new Exception("Namespace already defined.");
+                Errors.Add(new Exception("Namespace already defined."));
 
             Namespace = node.Value;
         }
         else
-            throw new Exception($"Unknown directive {node.Type}");
+            Errors.Add(new Exception($"Unknown directive {node.Type}"));
     }
 
     private void ValidateOut(OutNode node)
@@ -181,9 +212,9 @@ public class Validator
         string conditionType = GetExpressionType(node.Condition);
 
         if (conditionType != "Bool")
-            throw new Exception(
+            Errors.Add(new Exception(
                 $"If condition must be Bool, got {conditionType}."
-            );
+            ));
 
         ValidateBlock(node.Body);
     }
@@ -195,9 +226,9 @@ public class Validator
         string conditionType = GetExpressionType(node.Condition);
 
         if (conditionType != "Bool")
-            throw new Exception(
+            Errors.Add(new Exception(
                 $"Else if condition must be Bool, got {conditionType}."
-            );
+            ));
 
         ValidateBlock(node.Body);
     }
@@ -218,7 +249,7 @@ public class Validator
             identifierType != "Dec" &&
             identifierType != "Bool"
         )
-            throw new Exception($"Switch identifier cannot be {identifierType}.");
+            Errors.Add(new Exception($"Switch identifier cannot be {identifierType}."));
 
         ValidateBlock(node.Body);
     }
@@ -234,7 +265,7 @@ public class Validator
             identifierType != "Dec" &&
             identifierType != "Bool"
         )
-            throw new Exception($"Case expression cannot be {identifierType}.");
+            Errors.Add(new Exception($"Case expression cannot be {identifierType}."));
 
         ValidateBlock(node.Body);
     }
@@ -253,7 +284,7 @@ public class Validator
         if (countType != "Int" &&
             countType != "Dec"
         )
-            throw new Exception($"Repeat count cannot be {countType}.");
+            Errors.Add(new Exception($"Repeat count cannot be {countType}."));
 
         ValidateBlock(node.Body);
     }
@@ -265,7 +296,7 @@ public class Validator
         string arrType = GetExpressionType(node.Array);
 
         if (!arrType.EndsWith("[]"))
-            throw new Exception($"Cannot iterate over {arrType}");
+            Errors.Add(new Exception($"Cannot iterate over {arrType}"));
 
         ValidateBlock(node.Body);
     }
@@ -277,18 +308,38 @@ public class Validator
         string conditionType = GetExpressionType(node.Condition);
 
         if (conditionType != "Bool")
-            throw new Exception(
+            Errors.Add(new Exception(
                 $"While condition must be Bool, got {conditionType}."
-            );
+            ));
 
         ValidateBlock(node.Body);
+    }
+
+    private void ValidateArray(ArrayNode node)
+    {
+        foreach (ExpressionNode xpn in node.Elements)
+        {
+            string type = GetExpressionType(xpn);
+
+            if (type != node.Type[..^2])
+            {
+                Errors.Add(new Exception($"{type} cannot be inserted into {node.Type}"));
+                return;
+            }
+        }
     }
     
     private string GetExpressionType(ExpressionNode node)
     {
         if (node is NumberNode nn)
         {
-            string val = nn.Value.ToString() ?? throw new Exception($"Invalid number: {nn.Value}");
+            if (nn.Value is null)
+            {
+                Errors.Add(new Exception($"Invalid number: {nn.Value}"));
+                return "";
+            }
+
+            string val = nn.Value.ToString()!;
 
             if (val.Contains('.'))
                 return "Dec";
@@ -303,10 +354,15 @@ public class Validator
             return arn.Type; // e.g. Str[]
         else if (node is IdentifierNode identifier)
         {
-            return SymbolTable.Lookup(identifier.Name)?.Type
-            ?? throw new Exception(
-                $"Unknown identifier '{identifier.Name}'."
-            );
+            if (SymbolTable.Lookup(identifier.Name) is null)
+            {
+                Errors.Add(new Exception(
+                    $"Unknown identifier '{identifier.Name}'."
+                ));
+                return "";
+            }
+
+            return SymbolTable.Lookup(identifier.Name)!.Type;
         }
         else if (node is BinaryExpressionNode bxn)
         {
@@ -332,26 +388,32 @@ public class Validator
                     continue;
                 }
 
-                throw new Exception(
+                Errors.Add(new Exception(
                     $"Operator {bxn.Conjunctor} cannot be applied " +
                     $"on elements of type {t} and {type}"
-                );
+                ));
+            }
+
+            string Fail(string msg)
+            {
+                Errors.Add(new Exception(msg));
+                return "";
             }
 
             return type switch
             {
                 "Str" when bxn.Conjunctor == "+" => "Str",
-                "Str" => throw new Exception(
+                "Str" => Fail(
                     $"Operator {bxn.Conjunctor} cannot be applied on Str"
                 ),
 
                 "Int" or "Dec" when bxn.Conjunctor is "+" or "-" or "*" or "/" or "^" => type,
 
-                "Bool" => throw new Exception(
+                "Bool" => Fail(
                     $"Operator {bxn.Conjunctor} cannot be applied on Bool"
                 ),
 
-                _ => throw new Exception($"Unknown type {type}")
+                _ => Fail($"Unknown type {type}")
             };
         }
         else if (node is ExpressionSequenceNode xsn)
@@ -359,7 +421,10 @@ public class Validator
             return GetSequenceType(xsn);
         }
         else
-            throw new Exception("Unknown expression type.");
+        {
+            Errors.Add(new Exception("Unknown expression type."));
+            return "";
+        }
     }
 
     private string GetSequenceType(ExpressionSequenceNode node)
@@ -373,7 +438,8 @@ public class Validator
         {
             if (a == b) return a;
             if (IsNumeric(a) && IsNumeric(b)) return "Dec";
-            throw new Exception($"Operator {op} cannot be applied on elements of type {a} and {b}");
+            Errors.Add(new Exception($"Operator {op} cannot be applied on elements of type {a} and {b}"));
+            return "";
         }
 
         string ParseOr()
@@ -385,7 +451,7 @@ public class Validator
                 pos++;
                 string right = ParseAnd();
                 if (left != "Bool" || right != "Bool")
-                    throw new Exception($"Operator {op} requires Bool, got {left} and {right}");
+                    Errors.Add(new Exception($"Operator {op} requires Bool, got {left} and {right}"));
                 left = "Bool";
             }
             return left;
@@ -399,7 +465,7 @@ public class Validator
                 pos++;
                 string right = ParseNot();
                 if (left != "Bool" || right != "Bool")
-                    throw new Exception($"Operator and requires Bool, got {left} and {right}");
+                    Errors.Add(new Exception($"Operator and requires Bool, got {left} and {right}"));
             }
             return left;
         }
@@ -411,7 +477,7 @@ public class Validator
                 pos++;
                 string t = ParseNot();
                 if (t != "Bool")
-                    throw new Exception($"Operator not requires Bool, got {t}");
+                    Errors.Add(new Exception($"Operator not requires Bool, got {t}"));
                 return "Bool";
             }
             return ParseComparison();
@@ -429,7 +495,7 @@ public class Validator
                 string right = ParseAdditive();
                 Widen(left, right, op);
                 if (ordering && !IsNumeric(left))
-                    throw new Exception($"Operator {op} cannot be applied on {left}");
+                    Errors.Add(new Exception($"Operator {op} cannot be applied on {left}"));
                 return "Bool";
             }
             return left;
@@ -445,7 +511,7 @@ public class Validator
                 string right = ParseMultiplicative();
                 string t = Widen(left, right, plus ? "+" : "-");
                 if (!(IsNumeric(t) || (plus && t == "Str")))
-                    throw new Exception($"Operator {(plus ? "+" : "-")} cannot be applied on {t}");
+                    Errors.Add(new Exception($"Operator {(plus ? "+" : "-")} cannot be applied on {t}"));
                 left = t;
             }
             return left;
@@ -461,7 +527,7 @@ public class Validator
                 string right = ParsePower();
                 string t = Widen(left, right, op);
                 if (!IsNumeric(t))
-                    throw new Exception($"Operator {op} cannot be applied on {t}");
+                    Errors.Add(new Exception($"Operator {op} cannot be applied on {t}"));
                 left = t;
             }
             return left;
@@ -476,7 +542,7 @@ public class Validator
                 string right = ParsePower(); // right-associative
                 string t = Widen(left, right, "^");
                 if (!IsNumeric(t))
-                    throw new Exception($"Operator ^ cannot be applied on {t}");
+                    Errors.Add(new Exception($"Operator ^ cannot be applied on {t}"));
                 return t;
             }
             return left;
@@ -485,7 +551,7 @@ public class Validator
         string ParseAtom()
         {
             if (pos >= v.Count)
-                throw new Exception("Unexpected end of expression.");
+                Errors.Add(new Exception("Unexpected end of expression."));
 
             ExpressionNode n = v[pos];
 
@@ -494,7 +560,7 @@ public class Validator
                 pos++;
                 string t = ParseOr();
                 if (pos >= v.Count || v[pos] is not RightParenNode)
-                    throw new Exception("Missing closing parenthesis.");
+                    Errors.Add(new Exception("Missing closing parenthesis."));
                 pos++;
                 return t;
             }
@@ -505,13 +571,14 @@ public class Validator
                 return GetExpressionType(n);
             }
 
-            throw new Exception($"Unexpected token {n.GetType().Name} in expression.");
+            Errors.Add(new Exception($"Unexpected token {n.GetType().Name} in expression."));
+            return "";
         }
 
         string result = ParseOr();
 
         if (pos < v.Count)
-            throw new Exception($"Unexpected token {v[pos].GetType().Name} in expression.");
+            Errors.Add(new Exception($"Unexpected token {v[pos].GetType().Name} in expression."));
 
         return result;
     }

@@ -18,6 +18,6 @@ public static class Program {
 		rootNode.Display();
 
 		Validator validator = new();
-		validator.Validate(rootNode);
+		validator.Val(rootNode);
 	}
 }
