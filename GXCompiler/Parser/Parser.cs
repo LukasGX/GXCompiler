@@ -139,6 +139,8 @@ public partial class Parser(List<Token> tks)
         }
         else if (t == TokenType.Bool)
             return ParseBoolDeclaration();
+        else if (t == TokenType.Identifier)
+            return ParseIdentifierStmnt();
         else if (t == TokenType.If)
             return ParseIfStmnt();
         else if (t == TokenType.Else)

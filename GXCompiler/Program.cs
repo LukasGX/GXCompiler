@@ -17,7 +17,7 @@ public static class Program {
 		AstNode rootNode = parser.Parse();
 		rootNode.Display();
 
-		Validator validator = new();
-		validator.Val(rootNode);
+		// Validator validator = new();
+		// validator.Val(rootNode);
 	}
 }

@@ -274,6 +274,114 @@ public class WhileNode(ExpressionNode condition, BlockNode body) : StatementNode
     }
 }
 
+public class IncrementNode(IdentifierNode identifier) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}IncrementNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class DecrementNode(IdentifierNode identifier) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}DecrementNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class AssignNode(IdentifierNode identifier, ExpressionNode newValue) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+    public ExpressionNode NewValue = newValue;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}AssignNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), false);
+        NewValue.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class PlusAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+    public NumberNode Number = num;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}PlusAssignNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), false);
+        Number.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class MinusAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+    public NumberNode Number = num;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}MinusAssignNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), false);
+        Number.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class MultiplyAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+    public NumberNode Number = num;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}MultiplyAssignNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), false);
+        Number.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class DivideAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+    public NumberNode Number = num;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}DivideAssignNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), false);
+        Number.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
+public class PowerAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+{
+    public IdentifierNode Identifier = identifier;
+    public NumberNode Number = num;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}PowerAssignNode");
+
+        Identifier.Display(indent + (isLast ? "    " : "│   "), false);
+        Number.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
 // Expressions
 public class LiteralNode(object value) : ExpressionNode
 {
