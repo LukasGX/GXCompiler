@@ -1,3 +1,4 @@
+using GXCompiler.GXCodeGenerator;
 using GXCompiler.GXLexer;
 using GXCompiler.GXParser;
 using GXCompiler.GXValidator;
@@ -19,5 +20,8 @@ public static class Program {
 
 		Validator validator = new();
 		validator.Val(rootNode);
+
+		CodeGenerator codeGenerator = new();
+		codeGenerator.Gen(rootNode);
 	}
 }

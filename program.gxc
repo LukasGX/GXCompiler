@@ -1,3 +1,5 @@
 entrypoint() {
-    int a = 0;
+    str a = "abc";
+    exit;
+    shout a;
 }

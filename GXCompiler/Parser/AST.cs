@@ -442,6 +442,7 @@ public class ArrayNode(string type, ExpressionNode[] elements) : ExpressionNode
 public class IdentifierNode(string name) : ExpressionNode
 {
     public string Name { get; set; } = name;
+    public bool? String = null;
 
     public override void Display(string indent = "", bool isLast = true)
     {

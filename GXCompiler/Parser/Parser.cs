@@ -44,6 +44,7 @@ public partial class Parser(List<Token> tks)
             switch (Current.TokenType)
             {
                 case TokenType.Comment:
+                    Advance();
                     break;
 
                 case TokenType.Entrypoint:
@@ -105,7 +106,10 @@ public partial class Parser(List<Token> tks)
         TokenType t = Current.TokenType;
 
         if (t == TokenType.Comment)
+        {
+            Advance();
             return new CommentNode();
+        }
         else if (t == TokenType.Out)
             return ParseOutStmnt();
         else if (t == TokenType.Shout)
