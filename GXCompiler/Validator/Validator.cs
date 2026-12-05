@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using GXCompiler.GXParser;
+using Microsoft.VisualBasic;
 
 namespace GXCompiler.GXValidator;
 
@@ -98,6 +99,38 @@ public class Validator
             
             case WhileNode whilen:
                 ValidateWhile(whilen);
+                break;
+
+            case IncrementNode increment:
+                ValidateIncrement(increment);
+                break;
+
+            case DecrementNode decrement:
+                ValidateDecrement(decrement);
+                break;
+
+            case AssignNode assign:
+                ValidateAssign(assign);
+                break;
+
+            case PlusAssignNode plusAssign:
+                ValidatePlusAssign(plusAssign);
+                break;
+
+            case MinusAssignNode minusAssign:
+                ValidateMinusAssign(minusAssign);
+                break;
+
+            case MultiplyAssignNode multiplyAssign:
+                ValidateMultiplyAssign(multiplyAssign);
+                break;
+
+            case DivideAssignNode divideAssign:
+                ValidateDivideAssign(divideAssign);
+                break;
+
+            case PowerAssignNode powerAssign:
+                ValidatePowerAssign(powerAssign);
                 break;
 
             case NumberNode:
@@ -313,6 +346,87 @@ public class Validator
             ));
 
         ValidateBlock(node.Body);
+    }
+
+    private void ValidateIncrement(IncrementNode node)
+    {
+        Validate(node.Identifier);
+    }
+
+    private void ValidateDecrement(DecrementNode node)
+    {
+        Validate(node.Identifier);
+    }
+
+    private void ValidateAssign(AssignNode node)
+    {
+        Validate(node.Identifier);
+
+        string otype = GetExpressionType(node.Identifier);
+        string ntype = GetExpressionType(node.NewValue);
+
+        if (otype != ntype)
+            Errors.Add(new Exception($"Cannot assign {ntype} to {otype}."));
+    }
+
+    private void ValidatePlusAssign(PlusAssignNode node)
+    {
+        Validate(node.Identifier);
+        
+        string type = GetExpressionType(node.Identifier);
+
+        if (type != "Int" &&
+            type != "Dec"
+        )
+            Errors.Add(new Exception($"Cannot plusassign on {type}."));
+    }
+
+    private void ValidateMinusAssign(MinusAssignNode node)
+    {
+        Validate(node.Identifier);
+        
+        string type = GetExpressionType(node.Identifier);
+        
+        if (type != "Int" &&
+            type != "Dec"
+        )
+            Errors.Add(new Exception($"Cannot minusassign on {type}."));
+    }
+
+    private void ValidateMultiplyAssign(MultiplyAssignNode node)
+    {
+        Validate(node.Identifier);
+        
+        string type = GetExpressionType(node.Identifier);
+        
+        if (type != "Int" &&
+            type != "Dec"
+        )
+            Errors.Add(new Exception($"Cannot multiplyassign on {type}."));
+    }
+
+    private void ValidateDivideAssign(DivideAssignNode node)
+    {
+        Validate(node.Identifier);
+        
+        string type = GetExpressionType(node.Identifier);
+        
+        if (type != "Int" &&
+            type != "Dec"
+        )
+            Errors.Add(new Exception($"Cannot divideassign on {type}."));
+    }
+
+    private void ValidatePowerAssign(PowerAssignNode node)
+    {
+        Validate(node.Identifier);
+        
+        string type = GetExpressionType(node.Identifier);
+        
+        if (type != "Int" &&
+            type != "Dec"
+        )
+            Errors.Add(new Exception($"Cannot powerassign on {type}."));
     }
 
     private void ValidateArray(ArrayNode node)
