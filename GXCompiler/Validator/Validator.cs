@@ -8,7 +8,7 @@ namespace GXCompiler.GXValidator;
 
 public class Validator
 {
-    private SymbolTable SymbolTable = new();
+    private Scope CurrentScope = new();
     private string? Namespace = null;
     List<Exception> Errors = [];
 
@@ -25,6 +25,17 @@ public class Validator
 
             throw new Exception("There were errors found while validating.");
         }
+    }
+
+    private void EnterScope()
+    {
+        CurrentScope = CurrentScope.CreateChildScope();
+    }
+
+    private void ExitScope()
+    {
+        CurrentScope = CurrentScope.Parent
+            ?? throw new Exception("Cannot exit root scope.");
     }
 
     private void Validate(AstNode node)
@@ -153,7 +164,7 @@ public class Validator
                 break;
 
             case IdentifierNode identifier:
-                if (SymbolTable.Lookup(identifier.Name) is null)
+                if (CurrentScope.Lookup(identifier.Name) is null)
                     Errors.Add(new Exception($"Unknown identifier '{identifier.Name}'."));
                 break;
 
@@ -181,15 +192,24 @@ public class Validator
 
     private void ValidateBlock(BlockNode node)
     {
-        foreach (StatementNode st in node.Statements)
+        EnterScope();
+
+        try
         {
-            Validate(st);
+            foreach (StatementNode st in node.Statements)
+            {
+                Validate(st);
+            }
+        }
+        finally
+        {
+            ExitScope();
         }
     }
 
     private void ValidateVariableDeclaration(VariableDeclarationNode node)
     {
-        if (SymbolTable.Lookup(node.Name) is not null)
+        if (CurrentScope.Lookup(node.Name) is not null)
             Errors.Add(new Exception($"Variable {node.Name} already exists."));
 
         if (node.Value is not null)
@@ -204,7 +224,7 @@ public class Validator
                 ));
         }
 
-        SymbolTable.Declare(
+        CurrentScope.Declare(
             new Symbol(node.Name, node.Type)
         );
     }
@@ -468,7 +488,7 @@ public class Validator
             return arn.Type; // e.g. Str[]
         else if (node is IdentifierNode identifier)
         {
-            if (SymbolTable.Lookup(identifier.Name) is null)
+            if (CurrentScope.Lookup(identifier.Name) is null)
             {
                 Errors.Add(new Exception(
                     $"Unknown identifier '{identifier.Name}'."
@@ -476,7 +496,7 @@ public class Validator
                 return "";
             }
 
-            return SymbolTable.Lookup(identifier.Name)!.Type;
+            return CurrentScope.Lookup(identifier.Name)!.Type;
         }
         else if (node is BinaryExpressionNode bxn)
         {
