@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using GXCompiler.GXParser;
@@ -51,7 +52,7 @@ public class Validator
                 break;
 
             case BlockNode block:
-                ValidateBlock(block);
+                ValidateBlock(block, node.GetType());
                 break;
 
             case VariableDeclarationNode declaration:
@@ -192,15 +193,33 @@ public class Validator
         Validate(node.Body);
     }
 
-    private void ValidateBlock(BlockNode node)
+    private void ValidateBlock(BlockNode node, Type parentType)
     {
         EnterScope();
 
         try
         {
+            StatementNode? prev = null;
+
             foreach (StatementNode st in node.Statements)
             {
+                if (st is ElseIfNode or ElseNode &&
+                    prev is not (IfNode or ElseIfNode))
+                {
+                    string kind = st is ElseNode ? "else" : "else if";
+                    Errors.Add(new Exception($"Orphaned {kind} statement."));
+                }
+                else if (st is CaseNode or DefaultNode &&
+                    parentType != typeof(SwitchNode))
+                {
+                    string kind = st is CaseNode ? "case" : "default";
+                    Errors.Add(new Exception($"Orphaned {kind} statement."));
+                }
+
                 Validate(st);
+
+                if (st is not CommentNode)
+                    prev = st;
             }
         }
         finally
@@ -271,7 +290,7 @@ public class Validator
                 $"If condition must be Bool, got {conditionType}."
             ));
 
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(IfNode));
     }
 
     private void ValidateElseIf(ElseIfNode node)
@@ -285,12 +304,12 @@ public class Validator
                 $"Else if condition must be Bool, got {conditionType}."
             ));
 
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(ElseIfNode));
     }
 
     private void ValidateElse(ElseNode node)
     {
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(ElseNode));
     }
 
     private void ValidateSwitch(SwitchNode node)
@@ -306,7 +325,7 @@ public class Validator
         )
             Errors.Add(new Exception($"Switch identifier cannot be {identifierType}."));
 
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(SwitchNode));
     }
 
     private void ValidateCase(CaseNode node)
@@ -322,12 +341,12 @@ public class Validator
         )
             Errors.Add(new Exception($"Case expression cannot be {identifierType}."));
 
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(CaseNode));
     }
 
     private void ValidateDefault(DefaultNode node)
     {
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(DefaultNode));
     }
 
     private void ValidateRepeat(RepeatNode node)
@@ -341,7 +360,7 @@ public class Validator
         )
             Errors.Add(new Exception($"Repeat count cannot be {countType}."));
 
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(RepeatNode));
     }
 
     private void ValidateIterate(IterateNode node)
@@ -353,7 +372,7 @@ public class Validator
         if (!arrType.EndsWith("[]"))
             Errors.Add(new Exception($"Cannot iterate over {arrType}"));
 
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(IterateNode));
     }
 
     private void ValidateWhile(WhileNode node)
@@ -367,7 +386,7 @@ public class Validator
                 $"While condition must be Bool, got {conditionType}."
             ));
 
-        ValidateBlock(node.Body);
+        ValidateBlock(node.Body, typeof(WhileNode));
     }
 
     private void ValidateIncrement(IncrementNode node)

@@ -1,4 +1,5 @@
 using System.Xml;
+using System.Xml.Schema;
 using GXCompiler.GXParser;
 
 namespace GXCompiler.GXCodeGenerator;
@@ -58,6 +59,18 @@ public class CodeGenerator
 
             case ExitNode:
                 GenerateExit();
+                break;
+
+            case IfNode ifn:
+                GenerateIf(ifn);
+                break;
+
+            case ElseIfNode elseif:
+                GenerateElseIf(elseif);
+                break;
+
+            case ElseNode elsen:
+                GenerateElse(elsen);
                 break;
 
             default:
@@ -129,6 +142,35 @@ public class CodeGenerator
         Add("exit(0);");
     }
 
+    private void GenerateIf(IfNode node)
+    {
+        (string exp, _) = GenerateExpression(node.Condition);
+        Add($"if ({exp}) {{");
+        IndentationLevel++;
+        GenerateBlock(node.Body);
+        IndentationLevel--;
+        Add("}");
+    }
+
+    private void GenerateElseIf(ElseIfNode node)
+    {
+        (string exp, _) = GenerateExpression(node.Condition);
+        Add($"else if ({exp}) {{");
+        IndentationLevel++;
+        GenerateBlock(node.Body);
+        IndentationLevel--;
+        Add("}");
+    }
+
+    private void GenerateElse(ElseNode node)
+    {
+        Add("else {");
+        IndentationLevel++;
+        GenerateBlock(node.Body);
+        IndentationLevel--;
+        Add("}");
+    }
+
     private (string, string?) GenerateExpression(
         ExpressionNode node,
         bool outFlavored = false,
@@ -136,7 +178,7 @@ public class CodeGenerator
     )
     {
         if (node is LiteralNode lit)
-            return ($"\"{lit.Value}\"", null);
+            return ($"\"{lit.Value}{(nl ? "\\n" : "")}\"", null);
         else if (node is NumberNode num)
             return (num.Value.ToString()!, null);
         else if (node is BoolLiteralNode boo)
@@ -150,6 +192,57 @@ public class CodeGenerator
                 return ($"\"%s{(nl ? "\\n" : "")}\"", $", {ide.Name}");
             else
                 return (ide.Name, null);
+        }
+        else if (node is ExpressionSequenceNode xsn)
+        {
+            string output = "";
+
+            foreach (ExpressionNode nd in xsn.Values)
+            {
+                if (nd is LiteralNode l)
+                    output += $"\"{l.Value}\"";
+                else if (nd is NumberNode n)
+                    output += n.Value;
+                else if (nd is BoolLiteralNode b)
+                {
+                    AddImport("#include <stdbool.h>");
+                    output += b.Value.ToString()!.ToLower();
+                }
+                else if (nd is IdentifierNode i)
+                    output += i.Name;
+                else if (nd is PlusNode)
+                    output += "+";
+                else if (nd is MinusNode)
+                    output += "-";
+                else if (nd is MultiplyNode)
+                    output += "*";
+                else if (nd is DivideNode)
+                    output += "/";
+                // else if (nd is PowerNode)
+                //     output += "";
+                else if (nd is AndNode)
+                    output += "&&";
+                else if (nd is OrNode)
+                    output += "||";
+                else if (nd is XorNode)
+                    output += "^";
+                else if (nd is NotNode)
+                    output += "!";
+                else if (nd is EqualNode)
+                    output += "==";
+                else if (nd is NotEqualNode)
+                    output += "!=";
+                else if (nd is LowerNode)
+                    output += "<";
+                else if (nd is LowerOrEqualNode)
+                    output += "<=";
+                else if (nd is GreaterNode)
+                    output += ">";
+                else if (nd is GreaterOrEqualNode)
+                    output += ">=";
+            }
+
+            return (output, null);
         }
         else
             throw new Exception($"Unknown expression: {node.GetType()}");
