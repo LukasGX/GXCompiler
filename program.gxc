@@ -1,14 +1,4 @@
 entrypoint() {
-    str a = "abc";
-    shout a;
-
-    if (a == "abc") {
-        out "abc is abc";
-    }
-    else if (a == "def") {
-        out "abc is def";
-    }
-    else {
-        out "abc is other";
-    }
+    str a = "Hallo";
+    out a;
 }

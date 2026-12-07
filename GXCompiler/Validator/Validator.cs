@@ -167,8 +167,8 @@ public class Validator
             case IdentifierNode identifier:
                 if (CurrentScope.Lookup(identifier.Name) is null)
                     Errors.Add(new Exception($"Unknown identifier '{identifier.Name}'."));
-                bool str = GetExpressionType(identifier) == "Str";
-                identifier.String = str;
+                string type = GetExpressionType(identifier);
+                identifier.Type = type;
                 break;
 
             default:

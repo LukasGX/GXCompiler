@@ -2,5 +2,6 @@ obj/
 bin/
 .vscode/
 TODO.*
-output.c
+*.asm
 program
+X/
