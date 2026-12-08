@@ -2,6 +2,8 @@ obj/
 bin/
 .vscode/
 TODO.*
-*.asm
+X/*.asm
+*.o
 program
+*.sh
 X/

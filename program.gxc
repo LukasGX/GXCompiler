@@ -1,4 +1,4 @@
 entrypoint() {
-    str a = "Hallo";
+    dec a = -123456789.12345678;
     out a;
 }

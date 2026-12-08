@@ -20,8 +20,26 @@ public class CodeGenerator
     {
         Generate(rootNode);
 
-        string asm = "section .data\n\t" + string.Join("\n\t", sections["section .data"]);
-        asm += "\n\nsection .text\nglobal _start\n\n_start:\n\t" + string.Join("\n\t", sections["section .text"]);
+        string asm = $"""
+        section .data
+            {string.Join("\n\t", sections["section .data"])}
+
+        section .text
+        global main
+        extern PrintInt
+        extern PrintDec
+
+        main:
+            push rbp
+            mov rbp, rsp
+
+            {string.Join("\n\t", sections["section .text"])}
+
+            xor eax, eax
+
+            pop rbp
+            ret
+        """;
         File.WriteAllText("output.asm", asm);
     }
 
@@ -119,7 +137,13 @@ public class CodeGenerator
         }
         else if (node.Value is NumberNode n)
         {
-            EmitData($"{node.Name} dq {n.Value}");
+            string value = n.Value.ToString()!;
+
+            // Dec values must be emitted as float literals, otherwise NASM stores integer bits
+            if (node.Type == "Dec" && !value.Contains('.'))
+                value += ".0";
+
+            EmitData($"{node.Name} dq {value}");
         }
         else if (node.Value is BoolLiteralNode b)
         {
@@ -141,6 +165,16 @@ public class CodeGenerator
                 EmitCode($"mov rsi, {i.Name}");
                 EmitCode($"mov rdx, len_{i.Name}");
                 EmitCode($"syscall");
+            }
+            else if (i.Type == "Int")
+            {
+                EmitCode($"mov rdi, [rel {i.Name}]");
+                EmitCode("call PrintInt");
+            }
+            else if (i.Type == "Dec")
+            {
+                EmitCode($"movsd xmm0, [rel {i.Name}]");
+                EmitCode($"call PrintDec");
             }
         }
     }

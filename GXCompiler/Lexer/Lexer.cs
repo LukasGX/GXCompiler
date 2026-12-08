@@ -75,21 +75,7 @@ public class Lexer()
 
             if (char.IsDigit(c))
             {
-                string number = "";
-
-                int dots = 0;
-
-                while (i < source.Length && (char.IsDigit(source[i]) || source[i] == '.'))
-                {
-                    if (source[i] == '.')
-                        dots++;
-
-                    if (dots > 1)
-                        throw new Exception("Unknown character .");
-
-                    number += source[i];
-                    i++;
-                }
+                string number = ReadNumber(source, ref i);
 
                 tokens.Add(new Token(
                     TokenType.Number,
@@ -257,6 +243,25 @@ public class Lexer()
                     column++;
                     continue;
                 }
+            }
+
+            // Negative number literal: '-' directly followed by a digit,
+            // where the previous token cannot end an operand (otherwise it is a binary minus).
+            if (c == '-' &&
+                i < source.Length - 1 && char.IsDigit(source[i + 1]) &&
+                (tokens.Count == 0 || !EndsOperand(tokens[^1].TokenType)))
+            {
+                i++;
+                string number = "-" + ReadNumber(source, ref i);
+
+                tokens.Add(new Token(
+                    TokenType.Number,
+                    number,
+                    line,
+                    column
+                ));
+                column += number.Length;
+                continue;
             }
 
             if (c == '+' || c == '-' || c == '*' || c == '^' || c == '<' || c == '>')
@@ -609,5 +614,36 @@ public class Lexer()
         ));
 
         return tokens;
+    }
+
+    private static string ReadNumber(string source, ref int i)
+    {
+        string number = "";
+
+        int dots = 0;
+
+        while (i < source.Length && (char.IsDigit(source[i]) || source[i] == '.'))
+        {
+            if (source[i] == '.')
+                dots++;
+
+            if (dots > 1)
+                throw new Exception("Unknown character .");
+
+            number += source[i];
+            i++;
+        }
+
+        return number;
+    }
+
+    private static bool EndsOperand(TokenType type)
+    {
+        return type is TokenType.Number
+            or TokenType.Identifier
+            or TokenType.RightParen
+            or TokenType.RightBracket
+            or TokenType.BoolLiteral
+            or TokenType.Literal;
     }
 }
