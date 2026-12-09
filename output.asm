@@ -1,19 +1,19 @@
 section .data
-    a dq -123456789.12345678
+    bool_0 db 0
+
+section .rodata
+    
 
 section .text
-global main
+global _start
 extern PrintInt
 extern PrintDec
+extern PrintBool
 
-main:
-    push rbp
-    mov rbp, rsp
+_start:
+    movzx rdi, byte [rel bool_0]
+	call PrintBool
 
-    movsd xmm0, [rel a]
-	call PrintDec
-
-    xor eax, eax
-
-    pop rbp
-    ret
+    mov eax, 60
+    xor edi, edi
+    syscall

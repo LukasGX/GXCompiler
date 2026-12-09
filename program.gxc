@@ -1,4 +1,3 @@
 entrypoint() {
-    dec a = -123456789.12345678;
-    out a;
+    out false;
 }

@@ -1,8 +1,16 @@
 section .data
 
+section .rodata
+    bool_true  db "true", 10
+    bool_true_len equ $ - bool_true
+
+    bool_false db "false", 10
+    bool_false_len equ $ - bool_false
+
 section .text
 global PrintInt
 global PrintDec
+global PrintBool
 
 PrintInt:
     sub rsp, 32
@@ -483,6 +491,26 @@ PrintDec:
     inc r11
     jmp .pow5factor_loop
 .pow5factor_done:
+    ret
+
+PrintBool:
+    test dil, dil
+    jz .false
+
+.true:
+    mov eax, 1
+    mov edi, 1
+    lea rsi, [rel bool_true]
+    mov edx, bool_true_len
+    syscall
+    ret
+
+.false:
+    mov eax, 1
+    mov edi, 1
+    lea rsi, [rel bool_false]
+    mov edx, bool_false_len
+    syscall
     ret
 
 section .rodata

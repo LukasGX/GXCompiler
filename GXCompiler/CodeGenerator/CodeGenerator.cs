@@ -12,9 +12,12 @@ public class CodeGenerator
     private Dictionary<string, List<string>> sections = new()
     {
         ["section .data"] = [],
+        ["section .rodata"] = [],
         ["section .bss"] = [],
         ["section .text"] = []
     };
+
+    private int LastId = -1;
 
     public void Gen(AstNode rootNode)
     {
@@ -24,21 +27,21 @@ public class CodeGenerator
         section .data
             {string.Join("\n\t", sections["section .data"])}
 
+        section .rodata
+            {string.Join("\n\t", sections["section .rodata"])}
+
         section .text
-        global main
+        global _start
         extern PrintInt
         extern PrintDec
+        extern PrintBool
 
-        main:
-            push rbp
-            mov rbp, rsp
-
+        _start:
             {string.Join("\n\t", sections["section .text"])}
 
-            xor eax, eax
-
-            pop rbp
-            ret
+            mov eax, 60
+            xor edi, edi
+            syscall
         """;
         File.WriteAllText("output.asm", asm);
     }
@@ -105,6 +108,11 @@ public class CodeGenerator
         Emit("section .data", instruction);
     }
 
+    private void EmitRoData(string instruction)
+    {
+        Emit("section .rodata", instruction);
+    }
+
     private void EmitCode(string instruction)
     {
         Emit("section .text", instruction);
@@ -139,7 +147,6 @@ public class CodeGenerator
         {
             string value = n.Value.ToString()!;
 
-            // Dec values must be emitted as float literals, otherwise NASM stores integer bits
             if (node.Type == "Dec" && !value.Contains('.'))
                 value += ".0";
 
@@ -176,6 +183,49 @@ public class CodeGenerator
                 EmitCode($"movsd xmm0, [rel {i.Name}]");
                 EmitCode($"call PrintDec");
             }
+            else if (i.Type == "Bool")
+            {
+                EmitCode($"movzx rdi, byte [rel {i.Name}]");
+                EmitCode($"call PrintBool");
+            }
+        }
+        else if (node.Value is LiteralNode l)
+        {
+            EmitRoData($"lit_{++LastId} db \"{l.Value}\", 10");
+            EmitRoData($"len_lit_{LastId} equ $ - lit_{LastId}");
+
+            EmitCode($"mov rax, 1");
+            EmitCode($"mov rdi, 1");
+            EmitCode($"mov rsi, lit_{LastId}");
+            EmitCode($"mov rdx, len_lit_{LastId}");
+            EmitCode($"syscall");
+        }
+        else if (node.Value is NumberNode n)
+        {
+            string value = n.Value.ToString()!;
+
+            EmitRoData($"num_{++LastId} dq {value}");
+
+            if (value.Contains('.'))
+            {
+                EmitCode($"movsd xmm0, [rel num_{LastId}]");
+                EmitCode($"call PrintDec");
+            }
+            else
+            {
+                EmitCode($"mov rdi, [rel num_{LastId}]");
+                EmitCode("call PrintInt");
+            }
+        }
+        else if (node.Value is BoolLiteralNode b)
+        {
+            if (b.Value)
+                EmitData($"bool_{++LastId} db 1");
+            else
+                EmitData($"bool_{++LastId} db 0");
+            
+            EmitCode($"movzx rdi, byte [rel bool_{LastId}]");
+            EmitCode($"call PrintBool");
         }
     }
 }
