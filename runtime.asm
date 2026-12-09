@@ -7,10 +7,22 @@ section .rodata
     bool_false db "false", 10
     bool_false_len equ $ - bool_false
 
+    shout_prefix db "[!] "
+    shout_prefix_len equ $ - shout_prefix
+
 section .text
 global PrintInt
 global PrintDec
 global PrintBool
+global PrintPrefix
+
+PrintPrefix:
+    mov rax, 1
+	mov rdi, 1
+	mov rsi, shout_prefix
+	mov rdx, shout_prefix_len
+	syscall
+    ret
 
 PrintInt:
     sub rsp, 32

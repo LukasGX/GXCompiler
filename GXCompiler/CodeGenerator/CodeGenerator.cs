@@ -35,6 +35,7 @@ public class CodeGenerator
         extern PrintInt
         extern PrintDec
         extern PrintBool
+        extern PrintPrefix
 
         _start:
             {string.Join("\n\t", sections["section .text"])}
@@ -220,9 +221,9 @@ public class CodeGenerator
         else if (node.Value is BoolLiteralNode b)
         {
             if (b.Value)
-                EmitData($"bool_{++LastId} db 1");
+                EmitRoData($"bool_{++LastId} db 1");
             else
-                EmitData($"bool_{++LastId} db 0");
+                EmitRoData($"bool_{++LastId} db 0");
             
             EmitCode($"movzx rdi, byte [rel bool_{LastId}]");
             EmitCode($"call PrintBool");
@@ -231,14 +232,7 @@ public class CodeGenerator
     
     private void GenerateShout(ShoutNode node)
     {
-        EmitRoData($"shl_{++LastId} db \"[!] \"");
-        EmitRoData($"len_shl_{LastId} equ $ - shl_{LastId}");
-
-        EmitCode($"mov rax, 1");
-        EmitCode($"mov rdi, 1");
-        EmitCode($"mov rsi, shl_{LastId}");
-        EmitCode($"mov rdx, len_shl_{LastId}");
-        EmitCode($"syscall");
+        EmitCode($"call PrintPrefix");
 
         OutNode outn = new()
         {
