@@ -73,9 +73,9 @@ public class CodeGenerator
                 GenerateOut(outn);
                 break;
 
-            // case ShoutNode shout:
-            //     GenerateShout(shout);
-            //     break;
+            case ShoutNode shout:
+                GenerateShout(shout);
+                break;
 
             // case ExitNode:
             //     GenerateExit();
@@ -227,5 +227,24 @@ public class CodeGenerator
             EmitCode($"movzx rdi, byte [rel bool_{LastId}]");
             EmitCode($"call PrintBool");
         }
+    }
+    
+    private void GenerateShout(ShoutNode node)
+    {
+        EmitRoData($"shl_{++LastId} db \"[!] \"");
+        EmitRoData($"len_shl_{LastId} equ $ - shl_{LastId}");
+
+        EmitCode($"mov rax, 1");
+        EmitCode($"mov rdi, 1");
+        EmitCode($"mov rsi, shl_{LastId}");
+        EmitCode($"mov rdx, len_shl_{LastId}");
+        EmitCode($"syscall");
+
+        OutNode outn = new()
+        {
+            Value = node.Value
+        };
+
+        GenerateOut(outn);
     }
 }

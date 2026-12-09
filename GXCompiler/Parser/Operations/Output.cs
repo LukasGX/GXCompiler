@@ -69,6 +69,29 @@ public partial class Parser
                 Value = new LiteralNode(value.Value)
             };
         }
+        else if (Current.TokenType == TokenType.Number)
+        {
+            Token value = Expect(TokenType.Number);
+            Expect(TokenType.Semicolon);
+
+            return new ShoutNode
+            {
+                Value = new NumberNode(value.Value)
+            };
+        }
+        else if (Current.TokenType == TokenType.BoolLiteral)
+        {
+            Token value = Expect(TokenType.BoolLiteral);
+            Expect(TokenType.Semicolon);
+
+            if (!bool.TryParse(value.Value, out bool val))
+                throw new Exception($"{value.Value} is not a valid bool literal");
+
+            return new ShoutNode
+            {
+                Value = new BoolLiteralNode(val)
+            };
+        }
         else if (Current.TokenType == TokenType.Identifier)
         {
             Token value = Expect(TokenType.Identifier);
