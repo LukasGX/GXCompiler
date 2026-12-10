@@ -1,6 +1,6 @@
 entrypoint() {
     str a = "abc";
-    if (a == 1) {
+    if (a == "abc") {
         out "ISTRUE";
     }
     else {
