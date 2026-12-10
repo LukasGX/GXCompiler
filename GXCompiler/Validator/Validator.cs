@@ -215,6 +215,11 @@ public class Validator
                     string kind = st is CaseNode ? "case" : "default";
                     Errors.Add(new Exception($"Orphaned {kind} statement."));
                 }
+                else if (parentType == typeof(SwitchNode) &&
+                        st is not (CaseNode or DefaultNode))
+                {
+                    Errors.Add(new Exception($"{st.GetType()} not allowed inside switch statements."));
+                }
 
                 Validate(st);
 

@@ -1,15 +1,9 @@
 entrypoint() {
-    shout "Hello World";
-    shout 42;
-    shout 4.2;
-    if ("false" == "false") {
+    str a = "abc";
+    if (a == 1) {
         out "ISTRUE";
     }
-    else if (false) {
-        out "ISTTRUE";
-    }
     else {
-        out "NEITHER";
+        out "ISFALSE";
     }
-    shout true;
 }

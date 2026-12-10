@@ -15,6 +15,7 @@ global PrintInt
 global PrintDec
 global PrintBool
 global PrintPrefix
+global CompareStrings
 
 PrintPrefix:
     mov rax, 1
@@ -22,6 +23,24 @@ PrintPrefix:
 	mov rsi, shout_prefix
 	mov rdx, shout_prefix_len
 	syscall
+    ret
+
+CompareStrings:
+    cmp rcx, rdx
+    jne .not_equal
+
+    test rcx, rcx
+    jz .equal
+
+    repe cmpsb
+    jne .not_equal
+
+.equal:
+    mov rax, 1
+    ret
+
+.not_equal:
+    xor rax, rax
     ret
 
 PrintInt:

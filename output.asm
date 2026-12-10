@@ -1,17 +1,16 @@
 section .data
-    
+    a db "abc", 10
+	len_a equ $ - a
 
 section .rodata
-    lit_0 db "Hello World", 10
+    lit_0 db "", 10
 	len_lit_0 equ $ - lit_0
-	num_1 dq 42
-	num_2 dq 4.2
-	bool_3 db 0
-	lit_5 db "ISTTRUE", 10
-	len_lit_5 equ $ - lit_5
-	lit_7 db "NEITHER", 10
-	len_lit_7 equ $ - lit_7
-	bool_8 db 1
+	lit_1 db "", 10
+	len_lit_1 equ $ - lit_1
+	lit_3 db "ISTRUE", 10
+	len_lit_3 equ $ - lit_3
+	lit_6 db "ISFALSE", 10
+	len_lit_6 equ $ - lit_6
 
 section .text
 global _start
@@ -19,36 +18,34 @@ extern PrintInt
 extern PrintDec
 extern PrintBool
 extern PrintPrefix
+extern CompareStrings
 
 _start:
-    call PrintPrefix
-	mov rax, 1
-	mov rdi, 1
-	mov rsi, lit_0
-	mov rdx, len_lit_0
-	syscall
-	call PrintPrefix
-	mov rdi, [rel num_1]
-	call PrintInt
-	call PrintPrefix
-	movsd xmm0, [rel num_2]
-	movzx eax, byte [rel bool_3]
-	cmp eax, 0
-	jg .eif_4_o
-	jmp .else_6_o
-	jmp 
+    lea rsi, [rel lit_0]
+	lea rdi, [rel lit_1]
+	mov rcx, len_lit_0
+	mov rdx, len_lit_1
+	call CompareStrings
+	cmp rax, 1
+	je .if_2_o
+	jmp .else_5_o
+	jmp .cnt_4_o
 
-.eif_4_o:
+.if_2_o:
     mov rax, 1
     mov rdi, 1
-    mov rsi, lit_5
-    mov rdx, len_lit_5
+    mov rsi, lit_3
+    mov rdx, len_lit_3
     syscall
-    jmp 
-.else_6_o:
+    jmp .cnt_4_o
+.else_5_o:
     mov rax, 1
     mov rdi, 1
-    mov rsi, lit_7
-    mov rdx, len_lit_7
+    mov rsi, lit_6
+    mov rdx, len_lit_6
     syscall
-    jmp 
+    jmp .cnt_4_o
+.cnt_4_o:
+    mov eax, 60
+    xor edi, edi
+    syscall

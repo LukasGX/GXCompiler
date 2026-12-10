@@ -1,8 +1,3 @@
-using System.ComponentModel;
-using System.Security.AccessControl;
-using System.Text;
-using System.Xml;
-using System.Xml.Schema;
 using GXCompiler.GXParser;
 
 namespace GXCompiler.GXCodeGenerator;
@@ -42,6 +37,7 @@ public class CodeGenerator
         extern PrintDec
         extern PrintBool
         extern PrintPrefix
+        extern CompareStrings
 
         _start:
             {string.Join("\n\t", sections["section .text"])}
@@ -283,10 +279,10 @@ public class CodeGenerator
 
     private void GenerateIf(IfNode node)
     {
+        string cs = ActiveSection;
+
         if (node.Condition is BoolLiteralNode b)
         {
-            string cs = ActiveSection;
-
             if (b.Value)
                 EmitRoData($"bool_{++LastId} db 1");
             else
@@ -302,6 +298,58 @@ public class CodeGenerator
             Emit(cs, $"jmp .cnt_{LastId}_o");
             JumpTo = $".cnt_{LastId}_o";
             ActiveSection = cs;
+        }
+        else if (node.Condition is ExpressionSequenceNode xsn)
+        {
+            List<ExpressionNode> x = xsn.Values;
+
+            if (x is [
+                (LiteralNode or IdentifierNode) and var left,
+                (EqualNode or NotEqualNode) and var op,
+                (LiteralNode or IdentifierNode) and var right
+            ])
+            {
+                bool equal = op is EqualNode;
+
+                string leftId;
+                if (left is LiteralNode ll)
+                {
+                    leftId = $"lit_{++LastId}";
+                    EmitRoData($"{leftId} db \"{ll.Value}\", 10");
+                    EmitRoData($"len_{leftId} equ $ - {leftId}");
+                }
+                else if (left is IdentifierNode li)
+                    leftId = li.Name;
+                else throw new Exception($"{left.GetType()} is impossible.");
+
+                string rightId;
+                if (right is LiteralNode rl)
+                {
+                    rightId = $"lit_{++LastId}";
+                    EmitRoData($"{rightId} db \"{rl.Value}\", 10");
+                    EmitRoData($"len_{rightId} equ $ - {rightId}");
+                }
+                else if (right is IdentifierNode ri)
+                    rightId = ri.Name;
+                else throw new Exception($"{right.GetType()} is impossible.");
+
+                EmitCode($"lea rsi, [rel {leftId}]");
+                EmitCode($"lea rdi, [rel {rightId}]");
+                EmitCode($"mov rcx, len_{leftId}");
+                EmitCode($"mov rdx, len_{rightId}");
+                EmitCode($"call CompareStrings");
+
+                if (equal) EmitCode($"cmp rax, 1");
+                else EmitCode($"cmp rax, 0");
+                EmitCode($"je .if_{++LastId}_o");
+
+                ActiveSection = $".if_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp .cnt_{++LastId}_o");
+                Emit(cs, $"jmp .cnt_{LastId}_o");
+                JumpTo = $".cnt_{LastId}_o";
+                ActiveSection = cs;
+            }
         }
     }
 
