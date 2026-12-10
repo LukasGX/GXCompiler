@@ -2,5 +2,11 @@ entrypoint() {
     shout "Hello World";
     shout 42;
     shout 4.2;
+    if (false) {
+        out "ISTRUE";
+    }
+    else if (true) {
+        out "ISTTRUE";
+    }
     shout true;
 }

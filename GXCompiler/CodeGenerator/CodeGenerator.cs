@@ -18,10 +18,16 @@ public class CodeGenerator
     };
 
     private int LastId = -1;
+    private string ActiveSection = "section .text";
+    private string JumpTo = "";
 
     public void Gen(AstNode rootNode)
     {
         Generate(rootNode);
+
+        EmitCode($"mov eax, 60");
+        EmitCode($"xor edi, edi");
+        EmitCode($"syscall");
 
         string asm = $"""
         section .data
@@ -40,9 +46,9 @@ public class CodeGenerator
         _start:
             {string.Join("\n\t", sections["section .text"])}
 
-            mov eax, 60
-            xor edi, edi
-            syscall
+        {string.Join("\n", sections
+            .Where(x => x.Key.EndsWith("_o"))
+            .Select(x => $"{x.Key}:\n{string.Join("\n", x.Value.Select(line => $"    {line}"))}"))}
         """;
         File.WriteAllText("output.asm", asm);
     }
@@ -78,17 +84,17 @@ public class CodeGenerator
                 GenerateShout(shout);
                 break;
 
-            // case ExitNode:
-            //     GenerateExit();
-            //     break;
+            case ExitNode:
+                GenerateExit();
+                break;
 
-            // case IfNode ifn:
-            //     GenerateIf(ifn);
-            //     break;
+            case IfNode ifn:
+                GenerateIf(ifn);
+                break;
 
-            // case ElseIfNode elseif:
-            //     GenerateElseIf(elseif);
-            //     break;
+            case ElseIfNode elseif:
+                GenerateElseIf(elseif);
+                break;
 
             // case ElseNode elsen:
             //     GenerateElse(elsen);
@@ -101,6 +107,9 @@ public class CodeGenerator
 
     private void Emit(string section, string instruction)
     {
+        if (!sections.ContainsKey(section))
+            sections[section] = [];
+
         sections[section].Add(instruction);
     }
 
@@ -116,7 +125,12 @@ public class CodeGenerator
 
     private void EmitCode(string instruction)
     {
-        Emit("section .text", instruction);
+        Emit(ActiveSection, instruction);
+    }
+
+    private void Pop(string section)
+    {
+        sections[section].RemoveAt(sections[section].Count - 1);
     }
 
     private void GenerateProgram(ProgramNode program)
@@ -131,8 +145,26 @@ public class CodeGenerator
 
     private void GenerateBlock(BlockNode block)
     {
-        foreach(StatementNode statement in block.Statements)
+        for (int i = 0; i < block.Statements.Count; i++)
         {
+            StatementNode statement = block.Statements[i];
+
+            if (statement is IfNode ifNode)
+            {
+                Generate(ifNode);
+
+                while (i + 1 < block.Statements.Count &&
+                    (block.Statements[i + 1] is ElseIfNode ||
+                        block.Statements[i + 1] is ElseNode))
+                {
+                    i++;
+                    Generate(block.Statements[i]);
+                }
+
+                ActiveSection = JumpTo;
+                continue;
+            }
+
             Generate(statement);
         }
     }
@@ -240,5 +272,59 @@ public class CodeGenerator
         };
 
         GenerateOut(outn);
+    }
+
+    private void GenerateExit()
+    {
+        EmitCode($"mov eax, 60");
+        EmitCode($"mov edi, edi");
+        EmitCode($"syscall");
+    }
+
+    private void GenerateIf(IfNode node)
+    {
+        if (node.Condition is BoolLiteralNode b)
+        {
+            string cs = ActiveSection;
+
+            if (b.Value)
+                EmitRoData($"bool_{++LastId} db 1");
+            else
+                EmitRoData($"bool_{++LastId} db 0");
+
+            EmitCode($"movzx eax, byte [rel bool_{LastId}]");
+            EmitCode($"cmp eax, 0");
+            EmitCode($"jg .if_{++LastId}_o");
+
+            ActiveSection = $".if_{LastId}_o";
+            GenerateBlock(node.Body);
+            EmitCode($"jmp .cnt_{++LastId}_o");
+            Emit(cs, $"jmp .cnt_{LastId}_o");
+            JumpTo = $".cnt_{LastId}_o";
+            ActiveSection = cs;
+        }
+    }
+
+    private void GenerateElseIf(ElseIfNode node)
+    {
+        Pop(ActiveSection);
+
+        if (node.Condition is BoolLiteralNode b)
+        {
+            if (b.Value)
+                EmitRoData($"bool_{++LastId} db 1");
+            else
+                EmitRoData($"bool_{++LastId} db 0");
+
+            EmitCode($"movzx eax, byte [rel bool_{LastId}]");
+            EmitCode($"cmp eax, 0");
+            EmitCode($"jg .eif_{++LastId}_o");
+
+            ActiveSection = $".eif_{LastId}_o";
+            GenerateBlock(node.Body);
+            EmitCode($"jmp {JumpTo}");
+            Emit("section .text", $"jmp {JumpTo}");
+            ActiveSection = "section .text";
+        }
     }
 }
