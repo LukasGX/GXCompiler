@@ -96,9 +96,9 @@ public class CodeGenerator
                 GenerateElseIf(elseif);
                 break;
 
-            // case ElseNode elsen:
-            //     GenerateElse(elsen);
-            //     break;
+            case ElseNode elsen:
+                GenerateElse(elsen);
+                break;
 
             default:
                 throw new Exception($"Unknown node: {node.GetType()}");
@@ -311,6 +311,8 @@ public class CodeGenerator
 
         if (node.Condition is BoolLiteralNode b)
         {
+            string cs = ActiveSection;
+
             if (b.Value)
                 EmitRoData($"bool_{++LastId} db 1");
             else
@@ -323,8 +325,23 @@ public class CodeGenerator
             ActiveSection = $".eif_{LastId}_o";
             GenerateBlock(node.Body);
             EmitCode($"jmp {JumpTo}");
-            Emit("section .text", $"jmp {JumpTo}");
-            ActiveSection = "section .text";
+            Emit(cs, $"jmp {JumpTo}");
+            ActiveSection = cs;
         }
+    }
+
+    private void GenerateElse(ElseNode node)
+    {
+        Pop(ActiveSection);
+
+        string cs = ActiveSection;
+
+        EmitCode($"jmp .else_{++LastId}_o");
+
+        ActiveSection = $".else_{LastId}_o";
+        GenerateBlock(node.Body);
+        EmitCode($"jmp {JumpTo}");
+        Emit(cs, $"jmp {JumpTo}");
+        ActiveSection = cs;
     }
 }
