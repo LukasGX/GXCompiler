@@ -300,6 +300,19 @@ public class CodeGenerator
             JumpTo = $".cnt_{LastId}_o";
             ActiveSection = cs;
         }
+        else if (node.Condition is IdentifierNode i)
+        {
+            EmitCode($"movzx eax, byte [rel {i.Name}]");
+            EmitCode($"cmp eax, 1");
+            EmitCode($"je .if_{++LastId}_o");
+
+            ActiveSection = $".if_{LastId}_o";
+            GenerateBlock(node.Body);
+            EmitCode($"jmp .cnt_{++LastId}_o");
+            Emit(cs, $"jmp .cnt_{LastId}_o");
+            JumpTo = $".cnt_{LastId}_o";
+            ActiveSection = cs;
+        }
         else if (node.Condition is ExpressionSequenceNode xsn)
         {
             List<ExpressionNode> x = xsn.Values;
@@ -442,6 +455,38 @@ public class CodeGenerator
                 JumpTo = $".cnt_{LastId}_o";
                 ActiveSection = cs;
             }
+            else if (x is
+            [
+                NotNode,
+                (BoolLiteralNode or IdentifierNode) and var bn
+            ])
+            {
+                string id;
+                if (bn is BoolLiteralNode bl)
+                {
+                    id = $"bool_{++LastId}";
+
+                    if (bl.Value)
+                        EmitRoData($"{id} db 1");
+                    else
+                        EmitRoData($"{id} db 0");
+                }
+                else if (bn is IdentifierNode idn)
+                    id = idn.Name;
+                else throw new Exception($"{bn.GetType()} is impossible.");
+
+                EmitCode($"movzx eax, byte [rel {id}]");
+                EmitCode($"cmp eax, 0");
+                EmitCode($"je .if_{++LastId}_o");
+
+                ActiveSection = $".if_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp .cnt_{++LastId}_o");
+                Emit(cs, $"jmp .cnt_{LastId}_o");
+                JumpTo = $".cnt_{LastId}_o";
+                ActiveSection = cs;
+            }
+            else throw new Exception($"Unknown ExpressionSequenceNode.");
         }
     }
 

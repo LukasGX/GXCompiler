@@ -1,6 +1,6 @@
 entrypoint() {
-    int a = -2;
-    if (1.5 < 10) {
+    bool a = true;
+    if (!a) {
         out "ISTRUE";
     }
     else {
