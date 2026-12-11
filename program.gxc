@@ -1,6 +1,6 @@
 entrypoint() {
-    str a = "abc";
-    if (a == "abc") {
+    int a = -2;
+    if (1.5 < 10) {
         out "ISTRUE";
     }
     else {

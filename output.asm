@@ -1,12 +1,9 @@
 section .data
-    a db "abc", 10
-	len_a equ $ - a
+    a dq -2
 
 section .rodata
-    lit_0 db "", 10
-	len_lit_0 equ $ - lit_0
-	lit_1 db "", 10
-	len_lit_1 equ $ - lit_1
+    num_0 dq 1.5
+	num_1 dq 10
 	lit_3 db "ISTRUE", 10
 	len_lit_3 equ $ - lit_3
 	lit_6 db "ISFALSE", 10
@@ -21,13 +18,11 @@ extern PrintPrefix
 extern CompareStrings
 
 _start:
-    lea rsi, [rel lit_0]
-	lea rdi, [rel lit_1]
-	mov rcx, len_lit_0
-	mov rdx, len_lit_1
-	call CompareStrings
-	cmp rax, 1
-	je .if_2_o
+    movsd xmm0, [rel num_0]
+	mov rax, [rel num_1]
+	cvtsi2sd xmm1, rax
+	ucomisd xmm0, xmm1
+	jb .if_2_o
 	jmp .else_5_o
 	jmp .cnt_4_o
 

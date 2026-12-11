@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using GXCompiler.GXParser;
 
 namespace GXCompiler.GXCodeGenerator;
@@ -304,34 +305,34 @@ public class CodeGenerator
             List<ExpressionNode> x = xsn.Values;
 
             if (x is [
-                (LiteralNode or IdentifierNode) and var left,
-                (EqualNode or NotEqualNode) and var op,
-                (LiteralNode or IdentifierNode) and var right
+                (LiteralNode or IdentifierNode) and var ls,
+                (EqualNode or NotEqualNode) and var sop,
+                (LiteralNode or IdentifierNode) and var rs
             ])
             {
-                bool equal = op is EqualNode;
+                bool equal = sop is EqualNode;
 
                 string leftId;
-                if (left is LiteralNode ll)
+                if (ls is LiteralNode ll)
                 {
                     leftId = $"lit_{++LastId}";
                     EmitRoData($"{leftId} db \"{ll.Value}\", 10");
                     EmitRoData($"len_{leftId} equ $ - {leftId}");
                 }
-                else if (left is IdentifierNode li)
+                else if (ls is IdentifierNode li)
                     leftId = li.Name;
-                else throw new Exception($"{left.GetType()} is impossible.");
+                else throw new Exception($"{ls.GetType()} is impossible.");
 
                 string rightId;
-                if (right is LiteralNode rl)
+                if (rs is LiteralNode rl)
                 {
                     rightId = $"lit_{++LastId}";
                     EmitRoData($"{rightId} db \"{rl.Value}\", 10");
                     EmitRoData($"len_{rightId} equ $ - {rightId}");
                 }
-                else if (right is IdentifierNode ri)
+                else if (rs is IdentifierNode ri)
                     rightId = ri.Name;
-                else throw new Exception($"{right.GetType()} is impossible.");
+                else throw new Exception($"{rs.GetType()} is impossible.");
 
                 EmitCode($"lea rsi, [rel {leftId}]");
                 EmitCode($"lea rdi, [rel {rightId}]");
@@ -344,6 +345,97 @@ public class CodeGenerator
                 EmitCode($"je .if_{++LastId}_o");
 
                 ActiveSection = $".if_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp .cnt_{++LastId}_o");
+                Emit(cs, $"jmp .cnt_{LastId}_o");
+                JumpTo = $".cnt_{LastId}_o";
+                ActiveSection = cs;
+            }
+            else if (x is
+            [
+                (NumberNode or IdentifierNode) and var ln,
+                (EqualNode or NotEqualNode or LowerNode or LowerOrEqualNode or GreaterNode or GreaterOrEqualNode) and var nop,
+                (NumberNode or IdentifierNode) and var rn
+            ])
+            {
+                bool equal = nop is EqualNode;
+
+                bool decl = false;
+                bool decr = false;
+
+                string leftId;
+                if (ln is NumberNode lnx)
+                {
+                    leftId = $"num_{++LastId}";
+                    EmitRoData($"{leftId} dq {lnx.Value}");
+                    if (lnx.Value.ToString()!.Contains('.'))
+                        decl = true;
+                }
+                else if (ln is IdentifierNode li)
+                    leftId = li.Name;
+                else throw new Exception($"{ln.GetType()} is impossible.");
+
+                string rightId;
+                if (rn is NumberNode rnx)
+                {
+                    rightId = $"num_{++LastId}";
+                    EmitRoData($"{rightId} dq {rnx.Value}");
+                    if (rnx.Value.ToString()!.Contains('.'))
+                        decr = true;
+                }
+                else if (rn is IdentifierNode ri)
+                    rightId = ri.Name;
+                else throw new Exception($"{rn.GetType()} is impossible.");
+
+                bool dec = decl || decr;
+
+                if (!decl && !decr)
+                {
+                    EmitCode($"mov rax, [rel {leftId}]");
+                    EmitCode($"mov rbx, [rel {rightId}]");
+                    EmitCode($"cmp rax, rbx");
+                }
+                else if (decl && decr)
+                {
+                    EmitCode($"movsd xmm0, [rel {leftId}]");
+                    EmitCode($"movsd xmm1, [rel {rightId}]");
+                    EmitCode($"ucomisd xmm0, xmm1");
+                }
+                else
+                {
+                    if (!decl)
+                    {
+                        EmitCode($"mov rax, [rel {leftId}]");
+                        EmitCode($"cvtsi2sd xmm0, rax");
+                    }
+                    else EmitCode($"movsd xmm0, [rel {leftId}]");
+
+                    if (!decr)
+                    {
+                        EmitCode($"mov rax, [rel {rightId}]");
+                        EmitCode($"cvtsi2sd xmm1, rax");
+                    }
+                    else EmitCode($"movsd xmm1, [rel {rightId}]");
+
+                    EmitCode($"ucomisd xmm0, xmm1");
+                }
+
+                string newSection = $".if_{++LastId}_o";
+
+                if (nop is EqualNode)
+                    EmitCode($"je {newSection}");
+                else if (nop is NotEqualNode)
+                    EmitCode($"jne {newSection}");
+                else if (nop is LowerNode)
+                    EmitCode($"{(dec ? "jb" : "jl")} {newSection}");
+                else if (nop is LowerOrEqualNode)
+                    EmitCode($"{(dec ? "jbe" : "jle")} {newSection}");
+                else if (nop is GreaterNode)
+                    EmitCode($"{(dec ? "ja" : "jg")} {newSection}");
+                else if (nop is GreaterOrEqualNode)
+                    EmitCode($"{(dec ? "jae" : "jge")} {newSection}");
+
+                ActiveSection = newSection;
                 GenerateBlock(node.Body);
                 EmitCode($"jmp .cnt_{++LastId}_o");
                 Emit(cs, $"jmp .cnt_{LastId}_o");
