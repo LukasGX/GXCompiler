@@ -278,11 +278,31 @@ public class CodeGenerator
         EmitCode($"syscall");
     }
 
-    private void GenerateIf(IfNode node)
+    private void GenerateCondition(StatementNode node)
     {
+        ExpressionNode condition;
+        BlockNode body;
+        bool If;
+        bool ElseIf;
         string cs = ActiveSection;
 
-        if (node.Condition is BoolLiteralNode b)
+        if (node is IfNode ifn)
+        {
+            condition = ifn.Condition;
+            body = ifn.Body;
+            If = true;
+            ElseIf = false;
+        }
+        else if (node is ElseIfNode eifn)
+        {
+            condition = eifn.Condition;
+            body = eifn.Body;
+            If = false;
+            ElseIf = true;
+        }
+        else throw new Exception($"Unexpected {node.GetType()}");
+
+        if (condition is BoolLiteralNode b)
         {
             if (b.Value)
                 EmitRoData($"bool_{++LastId} db 1");
@@ -291,29 +311,55 @@ public class CodeGenerator
 
             EmitCode($"movzx eax, byte [rel bool_{LastId}]");
             EmitCode($"cmp eax, 0");
-            EmitCode($"jg .if_{++LastId}_o");
 
-            ActiveSection = $".if_{LastId}_o";
-            GenerateBlock(node.Body);
-            EmitCode($"jmp .cnt_{++LastId}_o");
-            Emit(cs, $"jmp .cnt_{LastId}_o");
-            JumpTo = $".cnt_{LastId}_o";
-            ActiveSection = cs;
+            if (If)
+            {
+                EmitCode($"jg .if_{++LastId}_o");
+                ActiveSection = $".if_{LastId}_o";
+                GenerateBlock(body);
+                EmitCode($"jmp .cnt_{++LastId}_o");
+                Emit(cs, $"jmp .cnt_{LastId}_o");
+                JumpTo = $".cnt_{LastId}_o";
+                ActiveSection = cs;
+            }
+            else if (ElseIf)
+            {
+                EmitCode($"jg .eif_{++LastId}_o");
+                ActiveSection = $".eif_{LastId}_o";
+                GenerateBlock(body);
+                EmitCode($"jmp {JumpTo}");
+                Emit(cs, $"jmp {JumpTo}");
+                ActiveSection = cs;
+            }
+            return;
         }
-        else if (node.Condition is IdentifierNode i)
+        else if (condition is IdentifierNode i)
         {
             EmitCode($"movzx eax, byte [rel {i.Name}]");
             EmitCode($"cmp eax, 1");
-            EmitCode($"je .if_{++LastId}_o");
 
-            ActiveSection = $".if_{LastId}_o";
-            GenerateBlock(node.Body);
-            EmitCode($"jmp .cnt_{++LastId}_o");
-            Emit(cs, $"jmp .cnt_{LastId}_o");
-            JumpTo = $".cnt_{LastId}_o";
-            ActiveSection = cs;
+            if (If)
+            {
+                EmitCode($"je .if_{++LastId}_o");
+                ActiveSection = $".if_{LastId}_o";
+                GenerateBlock(body);
+                EmitCode($"jmp .cnt_{++LastId}_o");
+                Emit(cs, $"jmp .cnt_{LastId}_o");
+                JumpTo = $".cnt_{LastId}_o";
+                ActiveSection = cs;
+            }
+            else if (ElseIf)
+            {
+                EmitCode($"je .eif_{++LastId}_o");
+                ActiveSection = $".eif_{LastId}_o";
+                GenerateBlock(body);
+                EmitCode($"jmp {JumpTo}");
+                Emit(cs, $"jmp {JumpTo}");
+                ActiveSection = cs;
+            }
+            return;
         }
-        else if (node.Condition is ExpressionSequenceNode xsn)
+        else if (condition is ExpressionSequenceNode xsn)
         {
             List<ExpressionNode> x = xsn.Values;
 
@@ -333,7 +379,11 @@ public class CodeGenerator
                     EmitRoData($"len_{leftId} equ $ - {leftId}");
                 }
                 else if (ls is IdentifierNode li)
+                {
+                    if (li.Type != "Str")
+                        goto If2;
                     leftId = li.Name;
+                }
                 else throw new Exception($"{ls.GetType()} is impossible.");
 
                 string rightId;
@@ -344,7 +394,11 @@ public class CodeGenerator
                     EmitRoData($"len_{rightId} equ $ - {rightId}");
                 }
                 else if (rs is IdentifierNode ri)
+                {
+                    if (ri.Type != "Str")
+                        goto If2;
                     rightId = ri.Name;
+                }
                 else throw new Exception($"{rs.GetType()} is impossible.");
 
                 EmitCode($"lea rsi, [rel {leftId}]");
@@ -355,16 +409,32 @@ public class CodeGenerator
 
                 if (equal) EmitCode($"cmp rax, 1");
                 else EmitCode($"cmp rax, 0");
-                EmitCode($"je .if_{++LastId}_o");
 
-                ActiveSection = $".if_{LastId}_o";
-                GenerateBlock(node.Body);
-                EmitCode($"jmp .cnt_{++LastId}_o");
-                Emit(cs, $"jmp .cnt_{LastId}_o");
-                JumpTo = $".cnt_{LastId}_o";
-                ActiveSection = cs;
+                if (If)
+                {
+                    EmitCode($"je .if_{++LastId}_o");
+                    ActiveSection = $".if_{LastId}_o";
+                    GenerateBlock(body);
+                    EmitCode($"jmp .cnt_{++LastId}_o");
+                    Emit(cs, $"jmp .cnt_{LastId}_o");
+                    JumpTo = $".cnt_{LastId}_o";
+                    ActiveSection = cs;
+                }
+                else if (ElseIf)
+                {
+                    EmitCode($"je .eif_{++LastId}_o");
+                    ActiveSection = $".eif_{LastId}_o";
+                    GenerateBlock(body);
+                    EmitCode($"jmp {JumpTo}");
+                    Emit(cs, $"jmp {JumpTo}");
+                    ActiveSection = cs;
+                }
+                return;
             }
-            else if (x is
+
+            If2:
+
+            if (x is
             [
                 (NumberNode or IdentifierNode) and var ln,
                 (EqualNode or NotEqualNode or LowerNode or LowerOrEqualNode or GreaterNode or GreaterOrEqualNode) and var nop,
@@ -385,7 +455,13 @@ public class CodeGenerator
                         decl = true;
                 }
                 else if (ln is IdentifierNode li)
+                {
+                    if (li.Type != "Int" && li.Type != "Dec")
+                        goto If3;
                     leftId = li.Name;
+                    if (li.Type == "Dec")
+                        decl = true;
+                }
                 else throw new Exception($"{ln.GetType()} is impossible.");
 
                 string rightId;
@@ -397,7 +473,13 @@ public class CodeGenerator
                         decr = true;
                 }
                 else if (rn is IdentifierNode ri)
+                {
+                    if (ri.Type != "Int" && ri.Type != "Dec")
+                        goto If3;
                     rightId = ri.Name;
+                    if (ri.Type == "Dec")
+                        decr = true;
+                }
                 else throw new Exception($"{rn.GetType()} is impossible.");
 
                 bool dec = decl || decr;
@@ -433,7 +515,12 @@ public class CodeGenerator
                     EmitCode($"ucomisd xmm0, xmm1");
                 }
 
-                string newSection = $".if_{++LastId}_o";
+                string newSection = "";
+
+                if (If)
+                    newSection = $".if_{++LastId}_o";
+                else if (ElseIf)
+                    newSection = $".eif_{++LastId}_o";
 
                 if (nop is EqualNode)
                     EmitCode($"je {newSection}");
@@ -448,14 +535,29 @@ public class CodeGenerator
                 else if (nop is GreaterOrEqualNode)
                     EmitCode($"{(dec ? "jae" : "jge")} {newSection}");
 
-                ActiveSection = newSection;
-                GenerateBlock(node.Body);
-                EmitCode($"jmp .cnt_{++LastId}_o");
-                Emit(cs, $"jmp .cnt_{LastId}_o");
-                JumpTo = $".cnt_{LastId}_o";
-                ActiveSection = cs;
+                if (If)
+                {
+                    ActiveSection = newSection;
+                    GenerateBlock(body);
+                    EmitCode($"jmp .cnt_{++LastId}_o");
+                    Emit(cs, $"jmp .cnt_{LastId}_o");
+                    JumpTo = $".cnt_{LastId}_o";
+                    ActiveSection = cs;
+                }
+                else if (ElseIf)
+                {
+                    ActiveSection = newSection;
+                    GenerateBlock(body);
+                    EmitCode($"jmp {JumpTo}");
+                    Emit(cs, $"jmp {JumpTo}");
+                    ActiveSection = cs;
+                }
+                return;
             }
-            else if (x is
+
+            If3:
+
+            if (x is
             [
                 NotNode,
                 (BoolLiteralNode or IdentifierNode) and var bn
@@ -477,42 +579,43 @@ public class CodeGenerator
 
                 EmitCode($"movzx eax, byte [rel {id}]");
                 EmitCode($"cmp eax, 0");
-                EmitCode($"je .if_{++LastId}_o");
 
-                ActiveSection = $".if_{LastId}_o";
-                GenerateBlock(node.Body);
-                EmitCode($"jmp .cnt_{++LastId}_o");
-                Emit(cs, $"jmp .cnt_{LastId}_o");
-                JumpTo = $".cnt_{LastId}_o";
-                ActiveSection = cs;
+                if (If)
+                {
+                    EmitCode($"je .if_{++LastId}_o");
+                    ActiveSection = $".if_{LastId}_o";
+                    GenerateBlock(body);
+                    EmitCode($"jmp .cnt_{++LastId}_o");
+                    Emit(cs, $"jmp .cnt_{LastId}_o");
+                    JumpTo = $".cnt_{LastId}_o";
+                    ActiveSection = cs;
+                }
+                else if (ElseIf)
+                {
+                    EmitCode($"je .eif_{++LastId}_o");
+                    ActiveSection = $".eif_{LastId}_o";
+                    GenerateBlock(body);
+                    EmitCode($"jmp {JumpTo}");
+                    Emit(cs, $"jmp {JumpTo}");
+                    ActiveSection = cs;
+                }
+                return;
             }
-            else throw new Exception($"Unknown ExpressionSequenceNode.");
+
+            throw new Exception($"Unknown ExpressionSequenceNode.");
         }
+    }
+
+    private void GenerateIf(IfNode node)
+    {
+        GenerateCondition(node);
     }
 
     private void GenerateElseIf(ElseIfNode node)
     {
         Pop(ActiveSection);
 
-        if (node.Condition is BoolLiteralNode b)
-        {
-            string cs = ActiveSection;
-
-            if (b.Value)
-                EmitRoData($"bool_{++LastId} db 1");
-            else
-                EmitRoData($"bool_{++LastId} db 0");
-
-            EmitCode($"movzx eax, byte [rel bool_{LastId}]");
-            EmitCode($"cmp eax, 0");
-            EmitCode($"jg .eif_{++LastId}_o");
-
-            ActiveSection = $".eif_{LastId}_o";
-            GenerateBlock(node.Body);
-            EmitCode($"jmp {JumpTo}");
-            Emit(cs, $"jmp {JumpTo}");
-            ActiveSection = cs;
-        }
+        GenerateCondition(node);
     }
 
     private void GenerateElse(ElseNode node)

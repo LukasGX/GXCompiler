@@ -514,7 +514,9 @@ public class Validator
             return arn.Type; // e.g. Str[]
         else if (node is IdentifierNode identifier)
         {
-            if (CurrentScope.Lookup(identifier.Name) is null)
+            Symbol? symbol = CurrentScope.Lookup(identifier.Name);
+
+            if (symbol is null)
             {
                 Errors.Add(new Exception(
                     $"Unknown identifier '{identifier.Name}'."
@@ -522,7 +524,8 @@ public class Validator
                 return "";
             }
 
-            return CurrentScope.Lookup(identifier.Name)!.Type;
+            identifier.Type = symbol.Type;
+            return symbol.Type;
         }
         else if (node is BinaryExpressionNode bxn)
         {
