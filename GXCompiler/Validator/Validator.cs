@@ -358,6 +358,13 @@ public class Validator
     {
         Validate(node.Count);
 
+        if (CurrentScope.Lookup(node.Output.Name) is not null)
+            Errors.Add(new Exception($"Variable {node.Output.Name} already exists."));
+
+        CurrentScope.Declare(
+            new Symbol(node.Output.Name, "Int")
+        );
+
         string countType = GetExpressionType(node.Count);
 
         if (countType != "Int" &&

@@ -102,6 +102,10 @@ public class CodeGenerator
                 GenerateSwitch(switchn);
                 break;
 
+            case RepeatNode repeat:
+                GenerateRepeat(repeat);
+                break;
+
             default:
                 throw new Exception($"Unknown node: {node.GetType()}");
         }
@@ -787,5 +791,62 @@ public class CodeGenerator
         GenerateBlock(node.Body);
         EmitCode($"jmp {continueat}");
         ActiveSection = cs;
+    }
+
+    private void GenerateRepeat(RepeatNode node)
+    {
+        string repeatId = $".rp_{++LastId}_o";
+        int repeatNum = LastId;
+        string continueat = $".cnt_{++LastId}_o";
+        string cs = ActiveSection;
+
+        if (node.Count is NumberNode n)
+        {
+            string val = n.Value.ToString()!.Split('.')[0];
+
+            EmitRoData($"rp_c_{repeatNum} dq {val}");
+            EmitData($"rp_i_{repeatNum} dq 0");
+            EmitData($"{node.Output.Name} dq 0");
+
+            EmitCode($"cmp qword [rel rp_c_{repeatNum}], 0");
+            EmitCode($"jg {repeatId}");
+
+            ActiveSection = repeatId;
+            GenerateBlock(node.Body);
+
+            EmitCode($"inc qword [rel rp_i_{repeatNum}]");
+            EmitCode($"mov rax, [rel rp_i_{repeatNum}]");
+            EmitCode($"mov [rel {node.Output.Name}], rax");
+
+            EmitCode($"mov rax, [rel rp_c_{repeatNum}]");
+            EmitCode($"cmp rax, [rel rp_i_{repeatNum}]");
+            EmitCode($"jg {repeatId}");
+            EmitCode($"jmp {continueat}");
+            Emit(cs, $"jmp {continueat}");
+            ActiveSection = continueat;
+        }
+        else if (node.Count is IdentifierNode i && i.Type == "Int")
+        {
+            EmitRoData($"rp_c_{repeatNum} dq {i.Name}");
+            EmitData($"rp_i_{repeatNum} dq 0");
+            EmitData($"{node.Output.Name} dq 0");
+
+            EmitCode($"cmp qword [rel rp_c_{repeatNum}], 0");
+            EmitCode($"jg {repeatId}");
+
+            ActiveSection = repeatId;
+            GenerateBlock(node.Body);
+
+            EmitCode($"inc qword [rel rp_i_{repeatNum}]");
+            EmitCode($"mov rax, [rel rp_i_{repeatNum}]");
+            EmitCode($"mov [rel {node.Output.Name}], rax");
+
+            EmitCode($"mov rax, [rel rp_c_{repeatNum}]");
+            EmitCode($"cmp rax, [rel rp_i_{repeatNum}]");
+            EmitCode($"jg {repeatId}");
+            EmitCode($"jmp {continueat}");
+            Emit(cs, $"jmp {continueat}");
+            ActiveSection = continueat;
+        }
     }
 }

@@ -1,18 +1,5 @@
 entrypoint() {
-    dec a = 1.0;
-
-    switch (a) {
-        case 0.0 {
-            out "a";
-        }
-        case 0.5 {
-            out "b";
-        }
-        case 1.0 {
-            out "c";
-        }
-        default {
-            out "zzz";
-        }
+    repeat (3 | j) {
+        out j;
     }
 }
