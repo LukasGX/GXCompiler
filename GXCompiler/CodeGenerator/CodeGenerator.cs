@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using GXCompiler.GXParser;
 
@@ -95,6 +96,10 @@ public class CodeGenerator
 
             case ElseNode elsen:
                 GenerateElse(elsen);
+                break;
+            
+            case SwitchNode switchn:
+                GenerateSwitch(switchn);
                 break;
 
             default:
@@ -630,6 +635,157 @@ public class CodeGenerator
         GenerateBlock(node.Body);
         EmitCode($"jmp {JumpTo}");
         Emit(cs, $"jmp {JumpTo}");
+        ActiveSection = cs;
+    }
+
+    private void GenerateSwitch(SwitchNode node)
+    {
+        string type = node.Identifier.Type!;
+        DefaultNode? defaultNode = null;
+        string cs = ActiveSection;
+        string continueat = $".cnt_{++LastId}_o";
+        bool first = true;
+
+        foreach (StatementNode stmnt in node.Body.Statements)
+        {
+            if (stmnt is DefaultNode d)
+            {
+                defaultNode = d;
+                continue;
+            }
+
+            if (stmnt is not CaseNode c)
+                throw new Exception($"Unexpected {stmnt.GetType()} in switch.");
+
+            GenerateCase(c, type, node.Identifier, cs, continueat, first);
+            first = false;
+        }
+
+        if (defaultNode is not null)
+            GenerateDefault(defaultNode, cs, continueat, first);
+
+        ActiveSection = continueat;
+    }
+
+    private void GenerateCase(CaseNode node, string type, IdentifierNode cmp, string cs, string continueat, bool first)
+    {
+        if (!first) Pop(cs);
+
+        if (type == "Str")
+        {
+            if (node.Expression is LiteralNode l)
+            {
+                EmitRoData($"lit_{++LastId} db \"{l.Value}\", 10");
+                EmitRoData($"len_lit_{LastId} equ $ - lit_{LastId}");
+
+                EmitCode($"lea rsi, [rel {cmp.Name}]");
+                EmitCode($"lea rdi, [rel lit_{LastId}]");
+                EmitCode($"mov rcx, len_{cmp.Name}");
+                EmitCode($"mov rdx, len_lit_{LastId}");
+                EmitCode($"call CompareStrings");
+                EmitCode($"cmp rax, 1");
+                
+                EmitCode($"je .cs_{++LastId}_o");
+                ActiveSection = $".cs_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp {continueat}");
+                Emit(cs, $"jmp {continueat}");
+                ActiveSection = cs;
+            }
+            else if (node.Expression is IdentifierNode i && i.Type == type)
+            {
+                EmitCode($"lea rsi, [rel {cmp.Name}]");
+                EmitCode($"lea rdi, [rel {i.Name}]");
+                EmitCode($"mov rcx, len_{cmp.Name}");
+                EmitCode($"mov rdx, len_{i.Name}");
+                EmitCode($"call CompareStrings");
+                EmitCode($"cmp rax, 1");
+
+                EmitCode($"je .cs_{++LastId}_o");
+                ActiveSection = $".cs_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp {continueat}");
+                Emit(cs, $"jmp {continueat}");
+                ActiveSection = cs;
+            }
+            else throw new Exception($"Invalid case statement.");
+        }
+        else if (type == "Int")
+        {
+            if (node.Expression is NumberNode n)
+            {
+                if (n.Value.ToString()!.Contains('.'))
+                    throw new Exception($"Invalid case statement.");
+
+                EmitCode($"cmp qword [rel {cmp.Name}], {n.Value}");
+                
+                EmitCode($"je .cs_{++LastId}_o");
+                ActiveSection = $".cs_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp {continueat}");
+                Emit(cs, $"jmp {continueat}");
+                ActiveSection = cs;
+            }
+            else if (node.Expression is IdentifierNode i && i.Type == type)
+            {
+                EmitCode($"mov rax, [rel {cmp.Name}]");
+                EmitCode($"cmp rax, [rel {i.Name}]");
+
+                EmitCode($"je .cs_{++LastId}_o");
+                ActiveSection = $".cs_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp {continueat}");
+                Emit(cs, $"jmp {continueat}");
+                ActiveSection = cs;
+            }
+            else throw new Exception($"Invalid case statement.");
+        }
+        else if (type == "Dec")
+        {
+            if (node.Expression is NumberNode n)
+            {
+                if (!n.Value.ToString()!.Contains('.'))
+                    throw new Exception($"Invalid case statement.");
+
+                EmitData($"dec_{++LastId} dq {n.Value}");
+
+                EmitCode($"movsd xmm0, [rel {cmp.Name}]");
+                EmitCode($"movsd xmm1, [rel dec_{LastId}]");
+                EmitCode($"ucomisd xmm0, xmm1");
+                
+                EmitCode($"je .cs_{++LastId}_o");
+                ActiveSection = $".cs_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp {continueat}");
+                Emit(cs, $"jmp {continueat}");
+                ActiveSection = cs;
+            }
+            else if (node.Expression is IdentifierNode i && i.Type == type)
+            {
+                EmitCode($"movsd xmm0, [rel {cmp.Name}]");
+                EmitCode($"movsd xmm1, [rel {i.Name}]");
+                EmitCode($"ucomisd xmm0, xmm1");
+
+                EmitCode($"je .cs_{++LastId}_o");
+                ActiveSection = $".cs_{LastId}_o";
+                GenerateBlock(node.Body);
+                EmitCode($"jmp {continueat}");
+                Emit(cs, $"jmp {continueat}");
+                ActiveSection = cs;
+            }
+            else throw new Exception($"Invalid case statement.");
+        }
+        else throw new Exception($"Invalid case statement.");
+    }
+
+    private void GenerateDefault(DefaultNode node, string cs, string continueat, bool first)
+    {
+        if (!first) Pop(cs);
+
+        EmitCode($"jmp .df_{++LastId}_o");
+        ActiveSection = $".df_{LastId}_o";
+        GenerateBlock(node.Body);
+        EmitCode($"jmp {continueat}");
         ActiveSection = cs;
     }
 }
