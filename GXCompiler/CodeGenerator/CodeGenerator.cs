@@ -124,6 +124,10 @@ public class CodeGenerator
                 GenerateDecrement(decrement);
                 break;
 
+            case AssignNode assign:
+                GenerateAssign(assign);
+                break;
+
             default:
                 throw new Exception($"Unknown node: {node.GetType()}");
         }
@@ -197,8 +201,11 @@ public class CodeGenerator
     {
         if (node.Value is LiteralNode l)
         {
-            EmitData($"{node.Name} db \"{l.Value}\", 10");
-            EmitData($"len_{node.Name} equ $ - {node.Name}");
+            EmitRoData($"tl_{++LastId} db \"{l.Value}\", 10");
+            EmitRoData($"len_tl_{LastId} equ $ - tl_{LastId}");
+
+            EmitData($"{node.Name} dq tl_{LastId}");
+            EmitData($"len_{node.Name} dq len_tl_{LastId}");
         }
         else if (node.Value is NumberNode n)
         {
@@ -226,8 +233,8 @@ public class CodeGenerator
             {
                 EmitCode($"mov rax, 1");
                 EmitCode($"mov rdi, 1");
-                EmitCode($"mov rsi, {i.Name}");
-                EmitCode($"mov rdx, len_{i.Name}");
+                EmitCode($"mov qword rsi, [rel {i.Name}]");
+                EmitCode($"mov qword rdx, [rel len_{i.Name}]");
                 EmitCode($"syscall");
             }
             else if (i.Type == "Int")
@@ -441,10 +448,14 @@ public class CodeGenerator
                 }
                 else throw new Exception($"{rs.GetType()} is impossible.");
 
-                EmitCode($"lea rsi, [rel {leftId}]");
-                EmitCode($"lea rdi, [rel {rightId}]");
-                EmitCode($"mov rcx, len_{leftId}");
-                EmitCode($"mov rdx, len_{rightId}");
+                bool leftVar = ls is IdentifierNode;
+                bool rightVar = rs is IdentifierNode;
+
+                EmitCode($"{(leftVar ? "mov" : "lea")} rsi, [rel {leftId}]");
+                EmitCode($"{(rightVar ? "mov" : "lea")} rdi, [rel {rightId}]");
+                EmitCode(leftVar ? $"mov rcx, [rel len_{leftId}]" : $"mov rcx, len_{leftId}");
+                EmitCode(rightVar ? $"mov rdx, [rel len_{rightId}]" : $"mov rdx, len_{rightId}");
+
                 EmitCode($"call CompareStrings");
 
                 if (equal) EmitCode($"cmp rax, 1");
@@ -723,9 +734,9 @@ public class CodeGenerator
                 EmitRoData($"lit_{++LastId} db \"{l.Value}\", 10");
                 EmitRoData($"len_lit_{LastId} equ $ - lit_{LastId}");
 
-                EmitCode($"lea rsi, [rel {cmp.Name}]");
+                EmitCode($"mov rsi, [rel {cmp.Name}]");
                 EmitCode($"lea rdi, [rel lit_{LastId}]");
-                EmitCode($"mov rcx, len_{cmp.Name}");
+                EmitCode($"mov rcx, [rel len_{cmp.Name}]");
                 EmitCode($"mov rdx, len_lit_{LastId}");
                 EmitCode($"call CompareStrings");
                 EmitCode($"cmp rax, 1");
@@ -739,10 +750,10 @@ public class CodeGenerator
             }
             else if (node.Expression is IdentifierNode i && i.Type == type)
             {
-                EmitCode($"lea rsi, [rel {cmp.Name}]");
-                EmitCode($"lea rdi, [rel {i.Name}]");
-                EmitCode($"mov rcx, len_{cmp.Name}");
-                EmitCode($"mov rdx, len_{i.Name}");
+                EmitCode($"mov rsi, [rel {cmp.Name}]");
+                EmitCode($"mov rdi, [rel {i.Name}]");
+                EmitCode($"mov rcx, [rel len_{cmp.Name}]");
+                EmitCode($"mov rdx, [rel len_{i.Name}]");
                 EmitCode($"call CompareStrings");
                 EmitCode($"cmp rax, 1");
 
@@ -915,5 +926,41 @@ public class CodeGenerator
     private void GenerateDecrement(DecrementNode node)
     {
         EmitCode($"dec qword [rel {node.Identifier.Name}]");
+    }
+
+    private void GenerateAssign(AssignNode node)
+    {
+        if (node.NewValue is LiteralNode l)
+        {
+            EmitRoData($"tl_{++LastId} db \"{l.Value}\", 10");
+            EmitRoData($"len_tl_{LastId} equ $ - tl_{LastId}");
+
+            EmitCode($"mov qword [rel {node.Identifier.Name}], tl_{LastId}");
+            EmitCode($"mov qword [rel len_{node.Identifier.Name}], len_tl_{LastId}");
+        }
+        else if (node.NewValue is NumberNode n)
+        {
+            if (n.Value.ToString()!.Contains('.'))
+            {
+                EmitRoData($"td_{++LastId} dq {n.Value}");
+
+                EmitCode($"movsd xmm0, [rel td_{LastId}]");
+                EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
+            }
+            else
+                EmitCode($"mov qword [rel {node.Identifier.Name}], {n.Value}");
+        }
+        else if (node.NewValue is BoolLiteralNode b)
+        {
+            if (b.Value)
+                EmitCode($"mov byte [rel {node.Identifier.Name}], 1");
+            else
+                EmitCode($"mov byte [rel {node.Identifier.Name}], 0");
+        }
+        else if (node.NewValue is IdentifierNode i)
+        {
+            EmitCode($"mov rax, [rel {i.Name}]");
+            EmitCode($"mov qword [rel {node.Identifier.Name}], rax");
+        }
     }
 }

@@ -1,8 +1,7 @@
 entrypoint() {
-    int i = 0;
-
-    while (i < 5) {
-        out i;
-        i++;
-    }
+    bool a = true;
+    bool b = false;
+    out b;
+    b = a;
+    out b;
 }

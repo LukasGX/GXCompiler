@@ -1,8 +1,9 @@
 section .data
-    i dq 0
+    a db 1
+	b db 0
 
 section .rodata
-    num_2 dq 5
+    
 
 section .text
 global _start
@@ -13,18 +14,13 @@ extern PrintPrefix
 extern CompareStrings
 
 _start:
-    jmp .wh_0_o
+    movzx rdi, byte [rel b]
+	call PrintBool
+	mov rax, [rel a]
+	mov qword [rel b], rax
+	movzx rdi, byte [rel b]
+	call PrintBool
+	mov eax, 60
+	xor edi, edi
+	syscall
 
-.wh_0_o:
-    mov rax, [rel i]
-    mov rbx, [rel num_2]
-    cmp rax, rbx
-    jge .cnt_1_o
-    mov rdi, [rel i]
-    call PrintInt
-    inc qword [rel i]
-    jmp .wh_0_o
-.cnt_1_o:
-    mov eax, 60
-    xor edi, edi
-    syscall
