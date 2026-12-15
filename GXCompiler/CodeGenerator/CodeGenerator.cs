@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
 using GXCompiler.GXParser;
 
 namespace GXCompiler.GXCodeGenerator;
@@ -104,6 +106,22 @@ public class CodeGenerator
 
             case RepeatNode repeat:
                 GenerateRepeat(repeat);
+                break;
+
+            // case IterateNode iterate:
+            //     GenerateIterate(iterate);
+            //     break;
+
+            case WhileNode whilen:
+                GenerateWhile(whilen);
+                break;
+
+            case IncrementNode increment:
+                GenerateIncrement(increment);
+                break;
+
+            case DecrementNode decrement:
+                GenerateDecrement(decrement);
                 break;
 
             default:
@@ -287,12 +305,13 @@ public class CodeGenerator
         EmitCode($"syscall");
     }
 
-    private void GenerateCondition(StatementNode node)
+    private void GenerateCondition(StatementNode node, string whcnt = "")
     {
         ExpressionNode condition;
         BlockNode body;
-        bool If;
-        bool ElseIf;
+        bool If = false;
+        bool ElseIf = false;
+        bool While = false;
         string cs = ActiveSection;
 
         if (node is IfNode ifn)
@@ -300,14 +319,18 @@ public class CodeGenerator
             condition = ifn.Condition;
             body = ifn.Body;
             If = true;
-            ElseIf = false;
         }
         else if (node is ElseIfNode eifn)
         {
             condition = eifn.Condition;
             body = eifn.Body;
-            If = false;
             ElseIf = true;
+        }
+        else if (node is WhileNode whn)
+        {
+            condition = whn.Condition;
+            body = whn.Body;
+            While = true;
         }
         else throw new Exception($"Unexpected {node.GetType()}");
 
@@ -340,6 +363,10 @@ public class CodeGenerator
                 Emit(cs, $"jmp {JumpTo}");
                 ActiveSection = cs;
             }
+            else if (While)
+            {
+                EmitCode($"je {whcnt}");
+            }
             return;
         }
         else if (condition is IdentifierNode i)
@@ -365,6 +392,10 @@ public class CodeGenerator
                 EmitCode($"jmp {JumpTo}");
                 Emit(cs, $"jmp {JumpTo}");
                 ActiveSection = cs;
+            }
+            else if (While)
+            {
+                EmitCode($"jne {whcnt}");
             }
             return;
         }
@@ -437,6 +468,10 @@ public class CodeGenerator
                     EmitCode($"jmp {JumpTo}");
                     Emit(cs, $"jmp {JumpTo}");
                     ActiveSection = cs;
+                }
+                else if (While)
+                {
+                    EmitCode($"jne {whcnt}");
                 }
                 return;
             }
@@ -530,19 +565,21 @@ public class CodeGenerator
                     newSection = $".if_{++LastId}_o";
                 else if (ElseIf)
                     newSection = $".eif_{++LastId}_o";
+                else if (While)
+                    newSection = whcnt;
 
                 if (nop is EqualNode)
-                    EmitCode($"je {newSection}");
+                    EmitCode($"{(While ? "jne" : "je")} {newSection}");
                 else if (nop is NotEqualNode)
-                    EmitCode($"jne {newSection}");
+                    EmitCode($"{(While ? "je" : "jne")} {newSection}");
                 else if (nop is LowerNode)
-                    EmitCode($"{(dec ? "jb" : "jl")} {newSection}");
+                    EmitCode($"{(While ? "jge" : (dec ? "jb" : "jl"))} {newSection}");
                 else if (nop is LowerOrEqualNode)
-                    EmitCode($"{(dec ? "jbe" : "jle")} {newSection}");
+                    EmitCode($"{(While ? "jg" : (dec ? "jbe" : "jle"))} {newSection}");
                 else if (nop is GreaterNode)
-                    EmitCode($"{(dec ? "ja" : "jg")} {newSection}");
+                    EmitCode($"{(While ? "jle" : (dec ? "ja" : "jg"))} {newSection}");
                 else if (nop is GreaterOrEqualNode)
-                    EmitCode($"{(dec ? "jae" : "jge")} {newSection}");
+                    EmitCode($"{(While ? "jl" : (dec ? "jae" : "jge"))} {newSection}");
 
                 if (If)
                 {
@@ -607,6 +644,10 @@ public class CodeGenerator
                     EmitCode($"jmp {JumpTo}");
                     Emit(cs, $"jmp {JumpTo}");
                     ActiveSection = cs;
+                }
+                else if (While)
+                {
+                    EmitCode($"jne {whcnt}");
                 }
                 return;
             }
@@ -848,5 +889,31 @@ public class CodeGenerator
             Emit(cs, $"jmp {continueat}");
             ActiveSection = continueat;
         }
+    }
+
+    // Needs arrays first!
+    // private void GenerateIterate(IterateNode node) {}
+
+    private void GenerateWhile(WhileNode node)
+    {
+        string wh = $".wh_{++LastId}_o";
+        string cnt = $".cnt_{++LastId}_o";
+
+        EmitCode($"jmp {wh}");
+        ActiveSection = wh;
+        GenerateCondition(node, cnt);
+        GenerateBlock(node.Body);
+        EmitCode($"jmp {wh}");
+        ActiveSection = cnt;
+    }
+
+    private void GenerateIncrement(IncrementNode node)
+    {
+        EmitCode($"inc qword [rel {node.Identifier.Name}]");
+    }
+
+    private void GenerateDecrement(DecrementNode node)
+    {
+        EmitCode($"dec qword [rel {node.Identifier.Name}]");
     }
 }

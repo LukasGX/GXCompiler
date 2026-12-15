@@ -1,9 +1,8 @@
 section .data
-    rp_i_0 dq 0
-	j dq 0
+    i dq 0
 
 section .rodata
-    rp_c_0 dq 3
+    num_2 dq 5
 
 section .text
 global _start
@@ -14,20 +13,17 @@ extern PrintPrefix
 extern CompareStrings
 
 _start:
-    cmp qword [rel rp_c_0], 0
-	jg .rp_0_o
-	jmp .cnt_1_o
+    jmp .wh_0_o
 
-.rp_0_o:
-    mov rdi, [rel j]
+.wh_0_o:
+    mov rax, [rel i]
+    mov rbx, [rel num_2]
+    cmp rax, rbx
+    jge .cnt_1_o
+    mov rdi, [rel i]
     call PrintInt
-    inc qword [rel rp_i_0]
-    mov rax, [rel rp_i_0]
-    mov [rel j], rax
-    mov rax, [rel rp_c_0]
-    cmp rax, [rel rp_i_0]
-    jg .rp_0_o
-    jmp .cnt_1_o
+    inc qword [rel i]
+    jmp .wh_0_o
 .cnt_1_o:
     mov eax, 60
     xor edi, edi
