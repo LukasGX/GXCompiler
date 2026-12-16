@@ -1,7 +1,5 @@
 entrypoint() {
-    bool a = true;
-    bool b = false;
-    out b;
-    b = a;
-    out b;
+    dec a = 10.0;
+    a /= 3.5;
+    out a;
 }

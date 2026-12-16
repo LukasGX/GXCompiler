@@ -128,6 +128,22 @@ public class CodeGenerator
                 GenerateAssign(assign);
                 break;
 
+            case PlusAssignNode plusAssign:
+                GeneratePlusAssign(plusAssign);
+                break;
+
+            case MinusAssignNode minusAssign:
+                GenerateMinusAssign(minusAssign);
+                break;
+
+            case MultiplyAssignNode multiplyAssign:
+                GenerateMultiplyAssign(multiplyAssign);
+                break;
+
+            case DivideAssignNode divideAssign:
+                GenerateDivideAssign(divideAssign);
+                break;
+
             default:
                 throw new Exception($"Unknown node: {node.GetType()}");
         }
@@ -961,6 +977,104 @@ public class CodeGenerator
         {
             EmitCode($"mov rax, [rel {i.Name}]");
             EmitCode($"mov qword [rel {node.Identifier.Name}], rax");
+        }
+    }
+
+    private void GeneratePlusAssign(PlusAssignNode node)
+    {
+        string val = node.Number.Value.ToString()!;
+
+        if (node.Identifier.Type == "Int")
+        {
+            if (val.Contains('.'))
+                throw new Exception($"Cannot assign Dec to Int.");
+
+            EmitCode($"add qword [rel {node.Identifier.Name}], {val}");
+        }
+        else
+        {
+            if (!val.Contains('.'))
+                val += ".0";
+            
+            EmitRoData($"td_{++LastId} dq {val}");
+            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
+            EmitCode($"addsd xmm0, [rel td_{LastId}]");
+            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
+        }
+    }
+
+    private void GenerateMinusAssign(MinusAssignNode node)
+    {
+        string val = node.Number.Value.ToString()!;
+
+        if (node.Identifier.Type == "Int")
+        {
+            if (val.Contains('.'))
+                throw new Exception($"Cannot assign Dec to Int.");
+
+            EmitCode($"sub qword [rel {node.Identifier.Name}], {val}");
+        }
+        else
+        {
+            if (!val.Contains('.'))
+                val += ".0";
+            
+            EmitRoData($"td_{++LastId} dq {val}");
+            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
+            EmitCode($"subsd xmm0, [rel td_{LastId}]");
+            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
+        }
+    }
+
+    private void GenerateMultiplyAssign(MultiplyAssignNode node)
+    {
+        string val = node.Number.Value.ToString()!;
+
+        if (node.Identifier.Type == "Int")
+        {
+            if (val.Contains('.'))
+                throw new Exception($"Cannot assign Dec to Int.");
+
+            EmitCode($"mov rax, [rel {node.Identifier.Name}]");
+            EmitCode($"imul rax, {val}");
+            EmitCode($"mov [rel {node.Identifier.Name}], rax");
+        }
+        else
+        {
+            if (!val.Contains('.'))
+                val += ".0";
+            
+            EmitRoData($"td_{++LastId} dq {val}");
+            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
+            EmitCode($"mulsd xmm0, [rel td_{LastId}]");
+            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
+        }
+    }
+
+    private void GenerateDivideAssign(DivideAssignNode node)
+    {
+        string val = node.Number.Value.ToString()!;
+
+        if (node.Identifier.Type == "Int")
+        {
+            if (val.Contains('.'))
+                throw new Exception($"Cannot assign Dec to Int.");
+
+            EmitCode($"mov rax, [rel {node.Identifier.Name}]");
+            EmitCode($"cqo");
+            EmitCode($"mov rcx, {val}");
+            EmitCode($"idiv rcx");
+            EmitCode($"mov [rel {node.Identifier.Name}], rax");
+        }
+        else
+        {
+            if (!val.Contains('.'))
+                val += ".0";
+            
+            EmitRoData($"td_{++LastId} dq {val}");
+            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
+            EmitCode($"divsd xmm0, [rel td_{LastId}]");
+            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
         }
     }
 }
