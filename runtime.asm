@@ -16,6 +16,8 @@ global PrintDec
 global PrintBool
 global PrintPrefix
 global CompareStrings
+global PowInt
+global PowDec
 
 PrintPrefix:
     mov rax, 1
@@ -23,6 +25,56 @@ PrintPrefix:
 	mov rsi, shout_prefix
 	mov rdx, shout_prefix_len
 	syscall
+    ret
+
+PowInt:
+    mov rax, 1
+    mov rcx, rdi
+
+.pow_loop:
+    test rsi, rsi
+    jz .pow_done
+
+    test rsi, 1
+    jz .pow_skip
+
+    imul rax, rcx
+
+.pow_skip:
+    shr rsi, 1
+    jz .pow_done
+
+    imul rcx, rcx
+    jmp .pow_loop
+
+.pow_done:
+    ret
+
+PowDec:
+    mov rcx, rdi
+
+    ; Ergebnis = 1.0
+    mov rax, 0x3FF0000000000000
+    movq xmm1, rax
+
+.pow_loop:
+    test rcx, rcx
+    jz .pow_done
+
+    test rcx, 1
+    jz .pow_skip
+
+    mulsd xmm1, xmm0
+
+.pow_skip:
+    shr rcx, 1
+    jz .pow_done
+
+    mulsd xmm0, xmm0
+    jmp .pow_loop
+
+.pow_done:
+    movapd xmm0, xmm1
     ret
 
 CompareStrings:

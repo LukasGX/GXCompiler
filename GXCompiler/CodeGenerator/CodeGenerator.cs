@@ -42,6 +42,8 @@ public class CodeGenerator
         extern PrintBool
         extern PrintPrefix
         extern CompareStrings
+        extern PowInt
+        extern PowDec
 
         _start:
             {string.Join("\n\t", sections["section .text"])}
@@ -142,6 +144,10 @@ public class CodeGenerator
 
             case DivideAssignNode divideAssign:
                 GenerateDivideAssign(divideAssign);
+                break;
+
+            case PowerAssignNode powerAssign:
+                GeneratePowerAssign(powerAssign);
                 break;
 
             default:
@@ -1074,6 +1080,34 @@ public class CodeGenerator
             EmitRoData($"td_{++LastId} dq {val}");
             EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
             EmitCode($"divsd xmm0, [rel td_{LastId}]");
+            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
+        }
+    }
+
+    private void GeneratePowerAssign(PowerAssignNode node)
+    {
+        string val = node.Number.Value.ToString()!;
+
+        if (node.Identifier.Type == "Int")
+        {
+            if (val.Contains('.'))
+                throw new Exception($"Cannot assign Dec to Int.");
+
+            EmitCode($"mov rdi, [rel {node.Identifier.Name}]");
+            EmitCode($"mov rsi, {val}");
+            EmitCode($"call PowInt");
+            EmitCode($"mov [rel {node.Identifier.Name}], rax");
+        }
+        else
+        {
+            if (val.Contains('.'))
+                throw new Exception($"Cannot calculate power with Dec as exponent.");
+
+            EmitRoData($"td_{++LastId} dq {val}");
+
+            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
+            EmitCode($"mov rdi, [rel td_{LastId}]");
+            EmitCode($"call PowDec");
             EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
         }
     }
