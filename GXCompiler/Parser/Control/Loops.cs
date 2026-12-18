@@ -128,4 +128,20 @@ public partial class Parser
 
         return new WhileNode(xsn, body);
     }
+
+    private ContinueNode ParseContinueStmnt()
+    {
+        Advance();
+        Expect(TokenType.Semicolon);
+
+        return new ContinueNode();
+    }
+
+    private BreakNode ParseBreakStmnt()
+    {
+        Advance();
+        Expect(TokenType.Semicolon);
+
+        return new BreakNode();
+    }
 }

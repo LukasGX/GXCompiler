@@ -113,6 +113,12 @@ public class Validator
                 ValidateWhile(whilen);
                 break;
 
+            case ContinueNode:
+                break;
+
+            case BreakNode:
+                break;
+
             case IncrementNode increment:
                 ValidateIncrement(increment);
                 break;
@@ -219,6 +225,14 @@ public class Validator
                         st is not (CaseNode or DefaultNode))
                 {
                     Errors.Add(new Exception($"{st.GetType()} not allowed inside switch statements."));
+                }
+                else if (st is ContinueNode or BreakNode &&
+                        parentType != typeof(IterateNode) &&
+                        parentType != typeof(RepeatNode) &&
+                        parentType != typeof(WhileNode))
+                {
+                    string kind = st is ContinueNode ? "continue" : "break";
+                    Errors.Add(new Exception($"Orphaned {kind} statement."));
                 }
 
                 Validate(st);

@@ -274,6 +274,22 @@ public class WhileNode(ExpressionNode condition, BlockNode body) : StatementNode
     }
 }
 
+public class ContinueNode : StatementNode
+{
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}ContinueNode");
+    }
+}
+
+public class BreakNode : StatementNode
+{
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}BreakNode");
+    }
+}
+
 public class IncrementNode(IdentifierNode identifier) : StatementNode
 {
     public IdentifierNode Identifier = identifier;

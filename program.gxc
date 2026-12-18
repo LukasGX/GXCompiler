@@ -1,5 +1,7 @@
 entrypoint() {
-    dec a = 2.0;
-    a ^= 9;
-    out a;
+    repeat(3) {
+        out "Hello";
+        continue;
+        out "WORLD";
+    }
 }

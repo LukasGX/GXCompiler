@@ -19,6 +19,8 @@ public class CodeGenerator
     private int LastId = -1;
     private string ActiveSection = "section .text";
     private string JumpTo = "";
+    private string LpcId = "";
+    private string[] OcX = [];
 
     public void Gen(AstNode rootNode)
     {
@@ -116,6 +118,14 @@ public class CodeGenerator
 
             case WhileNode whilen:
                 GenerateWhile(whilen);
+                break;
+
+            case ContinueNode:
+                GenerateContinue();
+                break;
+
+            case BreakNode:
+                GenerateBreak();
                 break;
 
             case IncrementNode increment:
@@ -874,6 +884,17 @@ public class CodeGenerator
         string continueat = $".cnt_{++LastId}_o";
         string cs = ActiveSection;
 
+        LpcId = continueat;
+        OcX = [
+            $"inc qword [rel rp_i_{repeatNum}]",
+            $"mov rax, [rel rp_i_{repeatNum}]",
+            $"mov [rel {node.Output.Name}], rax",
+            $"mov rax, [rel rp_c_{repeatNum}]",
+            $"cmp rax, [rel rp_i_{repeatNum}]",
+            $"jg {repeatId}",
+            $"jmp {continueat}"
+        ];
+
         if (node.Count is NumberNode n)
         {
             string val = n.Value.ToString()!.Split('.')[0];
@@ -932,12 +953,26 @@ public class CodeGenerator
         string wh = $".wh_{++LastId}_o";
         string cnt = $".cnt_{++LastId}_o";
 
+        LpcId = cnt;
+        OcX = [$"jmp {wh}"];
+
         EmitCode($"jmp {wh}");
         ActiveSection = wh;
         GenerateCondition(node, cnt);
         GenerateBlock(node.Body);
         EmitCode($"jmp {wh}");
         ActiveSection = cnt;
+    }
+
+    private void GenerateContinue()
+    {
+        foreach (string x in OcX)
+            EmitCode(x);
+    }
+
+    private void GenerateBreak()
+    {
+        EmitCode($"jmp {LpcId}");
     }
 
     private void GenerateIncrement(IncrementNode node)
