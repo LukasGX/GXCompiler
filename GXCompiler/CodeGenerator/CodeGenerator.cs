@@ -255,6 +255,51 @@ public class CodeGenerator
             else
                 EmitData($"{node.Name} db 0");
         }
+        else if (node.Value is ArrayNode a)
+        {
+            if (a.Type == "Str[]")
+            {
+                List<string> Ids = [];
+
+                foreach (ExpressionNode x in a.Elements)
+                {
+                    if (x is LiteralNode ln)
+                    {
+                        string id = $"tl_{++LastId}";
+                        Ids.Add(id);
+
+                        EmitRoData($"{id} db \"{ln.Value}\", 10");
+                        EmitRoData($"len_{id} equ $ - {id}");
+                    }
+                    else if (x is IdentifierNode ix)
+                    {
+                        Ids.Add(ix.Name);
+                    }
+                }
+
+                EmitData($"{node.Name} dq {string.Join(", ", Ids)}");
+                EmitData($"len_{node.Name} dq {string.Join(", ", Ids.Select(item => $"len_{item}"))}");
+            }
+            else if (a.Type == "Int[]" ||
+                    a.Type == "Dec[]")
+            {
+                EmitData($"{node.Name} dq {string.Join(", ", a.Elements.Select(e => e switch
+                {
+                    NumberNode n     => n.Value,
+                    IdentifierNode i => i.Name,
+                    _                => throw new InvalidOperationException($"Unexpected node: {e.GetType().Name}")
+                }))}");
+            }
+            else if (a.Type == "Bool[]")
+            {
+                EmitData($"{node.Name} dq {string.Join(", ", a.Elements.Select(e => e switch
+                {
+                    BoolLiteralNode b => b.Value ? "1" : "0",
+                    IdentifierNode i  => i.Name,
+                    _                 => throw new InvalidOperationException($"Unexpected node: {e.GetType().Name}")
+                }))}");
+            }
+        }
     }
 
     private void GenerateOut(OutNode node)
