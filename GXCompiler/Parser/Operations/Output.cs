@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using GXCompiler.GXLexer;
 
 namespace GXCompiler.GXParser;
@@ -44,6 +45,13 @@ public partial class Parser
         else if (Current.TokenType == TokenType.Identifier)
         {
             Token value = Expect(TokenType.Identifier);
+
+            if (Current.TokenType == TokenType.LeftBracket)
+                return new OutNode
+                {
+                    Value = ParseArrayAccess(value)
+                };
+
             Expect(TokenType.Semicolon);
 
             return new OutNode
@@ -95,6 +103,13 @@ public partial class Parser
         else if (Current.TokenType == TokenType.Identifier)
         {
             Token value = Expect(TokenType.Identifier);
+
+            if (Current.TokenType == TokenType.LeftBracket)
+                return new ShoutNode
+                {
+                    Value = ParseArrayAccess(value)
+                };
+
             Expect(TokenType.Semicolon);
 
             return new ShoutNode

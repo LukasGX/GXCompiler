@@ -466,6 +466,19 @@ public class IdentifierNode(string name) : ExpressionNode
     }
 }
 
+public class ArrayAccessNode(IdentifierNode arr, ExpressionNode access) : ExpressionNode
+{
+    public IdentifierNode Array { get; set; } = arr;
+    public ExpressionNode Access = access;
+    public string? Type = null;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}ArrayAccess: {Array.Name}");
+        Access.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
 public class LeftParenNode : ExpressionNode
 {
     public readonly string Value = "(";

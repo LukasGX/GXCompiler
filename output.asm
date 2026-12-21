@@ -1,5 +1,6 @@
 section .data
-    a dq 1, 0, 0
+    i dq 0
+	abc dq 1, 0
 
 section .rodata
     
@@ -15,7 +16,11 @@ extern PowInt
 extern PowDec
 
 _start:
-    mov eax, 60
+    mov rcx, [rel i]
+	lea rbx, [rel abc]
+	movzx rdi, byte [rbx + rcx*8]
+	call PrintBool
+	mov eax, 60
 	xor edi, edi
 	syscall
 

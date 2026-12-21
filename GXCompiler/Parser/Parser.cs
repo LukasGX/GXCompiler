@@ -168,4 +168,24 @@ public partial class Parser(List<Token> tks)
 
         throw new Exception($"Unexpected token: {Current.TokenType}");
     }
+
+    private ArrayAccessNode ParseArrayAccess(Token value)
+    {
+        Expect(TokenType.LeftBracket);
+        Token vtk = Expect(TokenType.Number, TokenType.Identifier);
+        Expect(TokenType.RightBracket);
+        Expect(TokenType.Semicolon);
+
+        if (vtk.TokenType == TokenType.Number)
+            return new ArrayAccessNode(
+                new(value.Value),
+                new NumberNode(vtk.Value)
+            );
+        else if (vtk.TokenType == TokenType.Identifier)
+            return new ArrayAccessNode(
+                new(value.Value),
+                new IdentifierNode(vtk.Value)
+            );
+        else throw new Exception($"{vtk.TokenType} is impossible.");
+    }
 }

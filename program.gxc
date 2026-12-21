@@ -1,3 +1,5 @@
 entrypoint() {
-    bool[] a = [true, false, true];
+    int i = 0;
+    bool[] abc = [true, false];
+    out abc[i];
 }

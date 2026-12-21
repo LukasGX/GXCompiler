@@ -330,6 +330,101 @@ public class CodeGenerator
                 EmitCode($"call PrintBool");
             }
         }
+        else if (node.Value is ArrayAccessNode x)
+        {
+            if (x.Type == "Str")
+            {
+                if (x.Access is IdentifierNode xi)
+                {
+                    EmitCode($"mov rcx, [rel {xi.Name}]");
+
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"mov rsi, [rbx + rcx*8]");
+                    EmitCode($"lea rbx, [rel len_{x.Array.Name}]");
+                    EmitCode($"mov rdx, [rbx + rcx*8]");
+
+                    EmitCode($"mov rax, 1");
+                    EmitCode($"mov rdi, 1");
+                    EmitCode($"syscall");
+                }
+                else if (x.Access is NumberNode xn)
+                {
+                    if (xn.Value.ToString()!.Contains('.'))
+                        throw new Exception($"Cannot access array with Dec.");
+
+                    EmitCode($"mov rcx, {xn.Value}");
+
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"mov rsi, [rbx + rcx*8]");
+                    EmitCode($"lea rbx, [rel len_{x.Array.Name}]");
+                    EmitCode($"mov rdx, [rbx + rcx*8]");
+
+                    EmitCode($"mov rax, 1");
+                    EmitCode($"mov rdi, 1");
+                    EmitCode($"syscall");
+                }
+            }
+            else if (x.Type == "Int")
+            {
+                if (x.Access is IdentifierNode xi)
+                {
+                    EmitCode($"mov rcx, [rel {xi.Name}]");
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"mov rdi, [rbx + rcx*8]");
+                    EmitCode("call PrintInt");
+                }
+                else if (x.Access is NumberNode xn)
+                {
+                    if (xn.Value.ToString()!.Contains('.'))
+                        throw new Exception($"Cannot access array with Dec.");
+
+                    EmitCode($"mov rcx, {xn.Value}");
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"mov rdi, [rbx + rcx*8]");
+                    EmitCode("call PrintInt");
+                }
+            }
+            else if (x.Type == "Dec")
+            {
+                if (x.Access is IdentifierNode xi)
+                {
+                    EmitCode($"mov rcx, [rel {xi.Name}]");
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"movsd xmm0, [rbx + rcx*8]");
+                    EmitCode("call PrintDec");
+                }
+                else if (x.Access is NumberNode xn)
+                {
+                    if (xn.Value.ToString()!.Contains('.'))
+                        throw new Exception($"Cannot access array with Dec.");
+
+                    EmitCode($"mov rcx, {xn.Value}");
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"movsd xmm0, [rbx + rcx*8]");
+                    EmitCode("call PrintDec");
+                }
+            }
+            else if (x.Type == "Bool")
+            {
+                if (x.Access is IdentifierNode xi)
+                {
+                    EmitCode($"mov rcx, [rel {xi.Name}]");
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"movzx rdi, byte [rbx + rcx*8]");
+                    EmitCode("call PrintBool");
+                }
+                else if (x.Access is NumberNode xn)
+                {
+                    if (xn.Value.ToString()!.Contains('.'))
+                        throw new Exception($"Cannot access array with Dec.");
+
+                    EmitCode($"mov rcx, {xn.Value}");
+                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
+                    EmitCode($"movzx rdi, byte [rbx + rcx*8]");
+                    EmitCode("call PrintBool");
+                }
+            }
+        }
         else if (node.Value is LiteralNode l)
         {
             EmitRoData($"lit_{++LastId} db \"{l.Value}\", 10");

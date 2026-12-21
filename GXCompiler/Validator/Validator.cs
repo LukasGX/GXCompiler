@@ -177,6 +177,21 @@ public class Validator
                 identifier.Type = type;
                 break;
 
+            case ArrayAccessNode arrayAccess:
+                if (CurrentScope.Lookup(arrayAccess.Array.Name) is null)
+                    Errors.Add(new Exception($"Unknown identifier '{arrayAccess.Array.Name}'."));
+                GetExpressionType(arrayAccess);
+                string typea = GetExpressionType(arrayAccess.Array);
+                if (typea[^2..] != "[]")
+                    Errors.Add(new Exception($"Identifier '{arrayAccess.Array.Name}' is not an array."));
+                if (arrayAccess.Access is IdentifierNode i)
+                {
+                    string it = GetExpressionType(i);
+                    if (it != "Int" && it != "Dec")
+                        Errors.Add(new Exception($"Cannot access array with {it}."));
+                }
+                break;
+
             default:
                 Errors.Add(new Exception($"Unexpected node {node.GetType()}"));
                 break;
@@ -547,6 +562,23 @@ public class Validator
 
             identifier.Type = symbol.Type;
             return symbol.Type;
+        }
+        else if (node is ArrayAccessNode arrayAccess)
+        {
+            Symbol? arraySymbol = CurrentScope.Lookup(arrayAccess.Array.Name);
+            
+            if (arraySymbol is null)
+            {
+                Errors.Add(new Exception(
+                    $"Unknown identifier '{arrayAccess.Array.Name}'."
+                ));
+                return "";
+            }
+
+            string type = arraySymbol.Type[..^2];
+
+            arrayAccess.Type = type;
+            return type;
         }
         else if (node is BinaryExpressionNode bxn)
         {
