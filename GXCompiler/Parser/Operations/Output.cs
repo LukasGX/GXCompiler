@@ -46,17 +46,12 @@ public partial class Parser
         {
             Token value = Expect(TokenType.Identifier);
 
-            if (Current.TokenType == TokenType.LeftBracket)
-                return new OutNode
-                {
-                    Value = ParseArrayAccess(value)
-                };
-
+            ExpressionNode operand = ParseOperand(value);
             Expect(TokenType.Semicolon);
 
             return new OutNode
             {
-                Value = new IdentifierNode(value.Value)
+                Value = operand
             };
         }
         else
@@ -104,17 +99,12 @@ public partial class Parser
         {
             Token value = Expect(TokenType.Identifier);
 
-            if (Current.TokenType == TokenType.LeftBracket)
-                return new ShoutNode
-                {
-                    Value = ParseArrayAccess(value)
-                };
-
+            ExpressionNode operand = ParseOperand(value);
             Expect(TokenType.Semicolon);
 
             return new ShoutNode
             {
-                Value = new IdentifierNode(value.Value)
+                Value = operand
             };
         }
         else

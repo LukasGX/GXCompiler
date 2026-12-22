@@ -174,7 +174,6 @@ public partial class Parser(List<Token> tks)
         Expect(TokenType.LeftBracket);
         Token vtk = Expect(TokenType.Number, TokenType.Identifier);
         Expect(TokenType.RightBracket);
-        Expect(TokenType.Semicolon);
 
         if (vtk.TokenType == TokenType.Number)
             return new ArrayAccessNode(
@@ -187,5 +186,91 @@ public partial class Parser(List<Token> tks)
                 new IdentifierNode(vtk.Value)
             );
         else throw new Exception($"{vtk.TokenType} is impossible.");
+    }
+
+    /// <summary>
+    /// Turns an already consumed identifier token into an IdentifierNode,
+    /// or into an ArrayAccessNode if it is followed by [index].
+    /// </summary>
+    private ExpressionNode ParseOperand(Token identifier)
+    {
+        if (Current.TokenType == TokenType.LeftBracket)
+            return ParseArrayAccess(identifier);
+
+        return new IdentifierNode(identifier.Value);
+    }
+
+    /// <summary>
+    /// Maps an already consumed token to its expression node.
+    /// Identifiers may consume a following [index].
+    /// </summary>
+    private ExpressionNode TokenToNode(Token tk)
+    {
+        switch (tk.TokenType)
+        {
+            case TokenType.Identifier: return ParseOperand(tk);
+            case TokenType.Literal: return new LiteralNode(tk.Value);
+            case TokenType.Number: return new NumberNode(tk.Value);
+            case TokenType.BoolLiteral:
+                if (!bool.TryParse(tk.Value, out bool val))
+                    throw new Exception($"{tk.Value} is not a valid bool literal");
+                return new BoolLiteralNode(val);
+            case TokenType.Equal: return new EqualNode();
+            case TokenType.NotEqual: return new NotEqualNode();
+            case TokenType.Lower: return new LowerNode();
+            case TokenType.LowerOrEqual: return new LowerOrEqualNode();
+            case TokenType.Greater: return new GreaterNode();
+            case TokenType.GreaterOrEqual: return new GreaterOrEqualNode();
+            case TokenType.Not: return new NotNode();
+            case TokenType.And: return new AndNode();
+            case TokenType.Or: return new OrNode();
+            case TokenType.Xor: return new XorNode();
+            case TokenType.Plus: return new PlusNode();
+            case TokenType.Minus: return new MinusNode();
+            case TokenType.Multiply: return new MultiplyNode();
+            case TokenType.Divide: return new DivideNode();
+            case TokenType.Power: return new PowerNode();
+            case TokenType.LeftParen: return new LeftParenNode();
+            case TokenType.RightParen: return new RightParenNode();
+            default: throw new Exception($"Unexpected token: {tk.TokenType}");
+        }
+    }
+
+    /// <summary>
+    /// Collects expression nodes until the stop token (not consumed).
+    /// Only tokens of the allowed types are accepted.
+    /// </summary>
+    private List<ExpressionNode> CollectExpression(TokenType stop, string emptyMessage, TokenType firstAllowed, params TokenType[] otherAllowed)
+    {
+        List<ExpressionNode> nodes = [];
+
+        while (Current.TokenType != stop && Current.TokenType != TokenType.EOF)
+            nodes.Add(TokenToNode(Expect(firstAllowed, otherAllowed)));
+
+        if (nodes.Count == 0)
+            throw new Exception(emptyMessage);
+
+        return nodes;
+    }
+
+    /// <summary>
+    /// Returns a single node directly if it is an array access or one of singleTypes.
+    /// Any other single node throws brokenMessage (or gets wrapped if brokenMessage is null).
+    /// Multiple nodes are wrapped in an ExpressionSequenceNode.
+    /// </summary>
+    private static ExpressionNode Collapse(List<ExpressionNode> nodes, string? brokenMessage, params Type[] singleTypes)
+    {
+        if (nodes.Count == 1)
+        {
+            if (nodes[0] is ArrayAccessNode || singleTypes.Contains(nodes[0].GetType()))
+                return nodes[0];
+
+            if (brokenMessage != null)
+                throw new Exception(brokenMessage);
+        }
+
+        ExpressionSequenceNode xsn = new();
+        xsn.Values.AddRange(nodes);
+        return xsn;
     }
 }

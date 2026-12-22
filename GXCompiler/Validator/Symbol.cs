@@ -1,9 +1,12 @@
 namespace GXCompiler.GXValidator;
 
-public class Symbol(string name, string type)
+public class Symbol(string name, string type, int? length = null)
 {
     public string Name = name;
     public string Type = type;
+
+    /// <summary>Element count, only set for arrays.</summary>
+    public int? Length = length;
 }
 
 public class Scope(Scope? parent = null)

@@ -7,3 +7,7 @@ X/*.asm
 program
 *.sh
 X/
+# agent docs
+CLAUDE.md
+GLOSSARY.md
+docs/agents/

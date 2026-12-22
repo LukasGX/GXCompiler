@@ -178,18 +178,7 @@ public class Validator
                 break;
 
             case ArrayAccessNode arrayAccess:
-                if (CurrentScope.Lookup(arrayAccess.Array.Name) is null)
-                    Errors.Add(new Exception($"Unknown identifier '{arrayAccess.Array.Name}'."));
-                GetExpressionType(arrayAccess);
-                string typea = GetExpressionType(arrayAccess.Array);
-                if (typea[^2..] != "[]")
-                    Errors.Add(new Exception($"Identifier '{arrayAccess.Array.Name}' is not an array."));
-                if (arrayAccess.Access is IdentifierNode i)
-                {
-                    string it = GetExpressionType(i);
-                    if (it != "Int" && it != "Dec")
-                        Errors.Add(new Exception($"Cannot access array with {it}."));
-                }
+                ValidateArrayAccess(arrayAccess);
                 break;
 
             default:
@@ -273,14 +262,16 @@ public class Validator
 
             string valueType = GetExpressionType(node.Value);
 
-            if (valueType != node.Type)
+            if (!IsAssignable(valueType, node.Type))
                 Errors.Add(new Exception(
                     $"Cannot assign {valueType} to {node.Type}."
                 ));
         }
 
+        int? length = node.Value is ArrayNode arn ? arn.Elements.Length : null;
+
         CurrentScope.Declare(
-            new Symbol(node.Name, node.Type)
+            new Symbol(node.Name, node.Type, length)
         );
     }
 
@@ -443,11 +434,14 @@ public class Validator
     private void ValidateAssign(AssignNode node)
     {
         Validate(node.Identifier);
+        Validate(node.NewValue);
 
         string otype = GetExpressionType(node.Identifier);
         string ntype = GetExpressionType(node.NewValue);
 
-        if (otype != ntype)
+        if (otype.EndsWith("[]"))
+            Errors.Add(new Exception($"Cannot assign to whole array '{node.Identifier.Name}'."));
+        else if (!IsAssignable(ntype, otype))
             Errors.Add(new Exception($"Cannot assign {ntype} to {otype}."));
     }
 
@@ -515,9 +509,11 @@ public class Validator
     {
         foreach (ExpressionNode xpn in node.Elements)
         {
+            Validate(xpn);
+
             string type = GetExpressionType(xpn);
 
-            if (type != node.Type[..^2])
+            if (!IsAssignable(type, node.Type[..^2]))
             {
                 Errors.Add(new Exception($"{type} cannot be inserted into {node.Type}"));
                 return;
@@ -525,6 +521,57 @@ public class Validator
         }
     }
     
+    /// <summary>
+    /// A value fits a target of the same type. Int also fits Dec (widening).
+    /// </summary>
+    private static bool IsAssignable(string from, string to)
+    {
+        return from == to || (from == "Int" && to == "Dec");
+    }
+
+    private void ValidateArrayAccess(ArrayAccessNode node)
+    {
+        Symbol? symbol = CurrentScope.Lookup(node.Array.Name);
+
+        if (symbol is null)
+        {
+            Errors.Add(new Exception($"Unknown identifier '{node.Array.Name}'."));
+            return;
+        }
+
+        if (!symbol.Type.EndsWith("[]"))
+        {
+            Errors.Add(new Exception($"Identifier '{node.Array.Name}' is not an array."));
+            return;
+        }
+
+        node.Array.Type = symbol.Type;
+        node.Type = symbol.Type[..^2];
+
+        if (node.Access is IdentifierNode index)
+        {
+            Validate(index);
+
+            string indexType = GetExpressionType(index);
+
+            if (indexType != "Int")
+                Errors.Add(new Exception($"Array index must be Int, got {indexType}."));
+        }
+        else if (node.Access is NumberNode number)
+        {
+            string value = number.Value.ToString()!;
+
+            if (!long.TryParse(value, out long idx))
+                Errors.Add(new Exception($"Array index must be Int, got {value}."));
+            else if (symbol.Length is int length && (idx < 0 || idx >= length))
+                Errors.Add(new Exception(
+                    $"Index {idx} is out of range for '{node.Array.Name}' with {length} elements."
+                ));
+        }
+        else
+            Errors.Add(new Exception($"Unexpected array index {node.Access.GetType().Name}."));
+    }
+
     private string GetExpressionType(ExpressionNode node)
     {
         if (node is NumberNode nn)
@@ -574,6 +621,9 @@ public class Validator
                 ));
                 return "";
             }
+
+            if (!arraySymbol.Type.EndsWith("[]"))
+                return "";
 
             string type = arraySymbol.Type[..^2];
 
@@ -785,6 +835,13 @@ public class Validator
             {
                 pos++;
                 return GetExpressionType(n);
+            }
+
+            if (n is ArrayAccessNode arrayAccess)
+            {
+                pos++;
+                ValidateArrayAccess(arrayAccess);
+                return GetExpressionType(arrayAccess);
             }
 
             Errors.Add(new Exception($"Unexpected token {n.GetType().Name} in expression."));

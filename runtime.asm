@@ -10,6 +10,9 @@ section .rodata
     shout_prefix db "[!] "
     shout_prefix_len equ $ - shout_prefix
 
+    index_error db "Error: index out of range", 10
+    index_error_len equ $ - index_error
+
 section .text
 global PrintInt
 global PrintDec
@@ -18,6 +21,18 @@ global PrintPrefix
 global CompareStrings
 global PowInt
 global PowDec
+global IndexOutOfRange
+
+; Prints the index error to stderr and exits with code 1. Never returns.
+IndexOutOfRange:
+    mov rax, 1
+    mov rdi, 2
+    mov rsi, index_error
+    mov rdx, index_error_len
+    syscall
+    mov rax, 60
+    mov rdi, 1
+    syscall
 
 PrintPrefix:
     mov rax, 1

@@ -24,6 +24,7 @@ public class CodeGenerator
 
     public void Gen(AstNode rootNode)
     {
+        VariableNames.Apply(rootNode);
         Generate(rootNode);
 
         EmitCode($"mov eax, 60");
@@ -46,6 +47,7 @@ public class CodeGenerator
         extern CompareStrings
         extern PowInt
         extern PowDec
+        extern IndexOutOfRange
 
         _start:
             {string.Join("\n\t", sections["section .text"])}
@@ -255,55 +257,187 @@ public class CodeGenerator
             else
                 EmitData($"{node.Name} db 0");
         }
+        else if (node.Value is IdentifierNode or ArrayAccessNode)
+        {
+            // Not a constant: reserve zeroed storage, store the value at runtime.
+            EmitStorage(node.Name, node.Type);
+            StoreValue(AsIdentifier(node.Value), node.Type, $"[rel {node.Name}]", $"[rel len_{node.Name}]", false);
+        }
         else if (node.Value is ArrayNode a)
         {
-            if (a.Type == "Str[]")
-            {
-                List<string> Ids = [];
+            GenerateArrayDeclaration(node.Name, a);
+        }
+        else
+            throw new NotImplementedException(
+                $"Declaring {node.Type} '{node.Name}' with a {node.Value.GetType().Name} is not supported yet."
+            );
+    }
 
-                foreach (ExpressionNode x in a.Elements)
-                {
-                    if (x is LiteralNode ln)
-                    {
-                        string id = $"tl_{++LastId}";
-                        Ids.Add(id);
+    private void GenerateArrayDeclaration(string name, ArrayNode a)
+    {
+        string elementType = a.Type[..^2];
+        bool str = elementType == "Str";
 
-                        EmitRoData($"{id} db \"{ln.Value}\", 10");
-                        EmitRoData($"len_{id} equ $ - {id}");
-                    }
-                    else if (x is IdentifierNode ix)
-                    {
-                        Ids.Add(ix.Name);
-                    }
-                }
+        List<string> slots = [];
+        List<string> lens = [];
+        List<(int Index, ExpressionNode Value)> runtime = [];
 
-                EmitData($"{node.Name} dq {string.Join(", ", Ids)}");
-                EmitData($"len_{node.Name} dq {string.Join(", ", Ids.Select(item => $"len_{item}"))}");
-            }
-            else if (a.Type == "Int[]" ||
-                    a.Type == "Dec[]")
+        for (int k = 0; k < a.Elements.Length; k++)
+        {
+            ExpressionNode e = a.Elements[k];
+
+            if (e is LiteralNode ln)
             {
-                EmitData($"{node.Name} dq {string.Join(", ", a.Elements.Select(e => e switch
-                {
-                    NumberNode n     => n.Value,
-                    IdentifierNode i => i.Name,
-                    _                => throw new InvalidOperationException($"Unexpected node: {e.GetType().Name}")
-                }))}");
+                string id = $"tl_{++LastId}";
+
+                EmitRoData($"{id} db \"{ln.Value}\", 10");
+                EmitRoData($"len_{id} equ $ - {id}");
+
+                slots.Add(id);
+                lens.Add($"len_{id}");
             }
-            else if (a.Type == "Bool[]")
+            else if (e is NumberNode nn)
             {
-                EmitData($"{node.Name} dq {string.Join(", ", a.Elements.Select(e => e switch
-                {
-                    BoolLiteralNode b => b.Value ? "1" : "0",
-                    IdentifierNode i  => i.Name,
-                    _                 => throw new InvalidOperationException($"Unexpected node: {e.GetType().Name}")
-                }))}");
+                string value = nn.Value.ToString()!;
+
+                if (elementType == "Dec" && !value.Contains('.'))
+                    value += ".0";
+
+                slots.Add(value);
+                lens.Add("0");
             }
+            else if (e is BoolLiteralNode bl)
+            {
+                slots.Add(bl.Value ? "1" : "0");
+                lens.Add("0");
+            }
+            else if (e is IdentifierNode or ArrayAccessNode)
+            {
+                // Not a constant: placeholder now, stored at runtime below.
+                slots.Add("0");
+                lens.Add("0");
+                runtime.Add((k, e));
+            }
+            else
+                throw new NotImplementedException(
+                    $"Array element {e.GetType().Name} is not supported yet."
+                );
+        }
+
+        EmitData($"cnt_{name} equ {a.Elements.Length}");
+
+        if (slots.Count == 0)
+        {
+            EmitData($"{name}:");
+            if (str) EmitData($"len_{name}:");
+        }
+        else
+        {
+            EmitData($"{name} dq {string.Join(", ", slots)}");
+            if (str) EmitData($"len_{name} dq {string.Join(", ", lens)}");
+        }
+
+        foreach ((int k, ExpressionNode e) in runtime)
+            StoreValue(AsIdentifier(e), elementType, $"[rel {name} + {k * 8}]", $"[rel len_{name} + {k * 8}]", true);
+    }
+
+    /// <summary>
+    /// Reserves zeroed storage for a scalar variable (plus its length for Str).
+    /// </summary>
+    private void EmitStorage(string name, string type)
+    {
+        if (type == "Bool")
+            EmitData($"{name} db 0");
+        else
+            EmitData($"{name} dq 0");
+
+        if (type == "Str")
+            EmitData($"len_{name} dq 0");
+    }
+
+    /// <summary>
+    /// Copies the element of an array access into a hidden temporary variable
+    /// and returns it, so variable-based code paths can use it.
+    /// A variable index is bounds-checked at runtime.
+    /// </summary>
+    private IdentifierNode LoadElement(ArrayAccessNode x)
+    {
+        string type = x.Type!;
+        string tmp = $"tmp_{++LastId}";
+
+        EmitData($"{tmp} dq 0");
+        if (type == "Str")
+            EmitData($"len_{tmp} dq 0");
+
+        if (x.Access is NumberNode n)
+            EmitCode($"mov rcx, {n.Value}");
+        else if (x.Access is IdentifierNode i)
+        {
+            EmitCode($"mov rcx, [rel {i.Name}]");
+            EmitCode($"cmp rcx, cnt_{x.Array.Name}");
+            EmitCode($"jae IndexOutOfRange"); // unsigned: also catches negative
+        }
+        else throw new Exception($"Unexpected array index {x.Access.GetType().Name}.");
+
+        EmitCode($"lea rbx, [rel {x.Array.Name}]");
+        EmitCode($"mov rax, [rbx + rcx*8]");
+        EmitCode($"mov [rel {tmp}], rax");
+
+        if (type == "Str")
+        {
+            EmitCode($"lea rbx, [rel len_{x.Array.Name}]");
+            EmitCode($"mov rax, [rbx + rcx*8]");
+            EmitCode($"mov [rel len_{tmp}], rax");
+        }
+
+        return new IdentifierNode(tmp) { Type = type };
+    }
+
+    private IdentifierNode AsIdentifier(ExpressionNode node)
+    {
+        return node switch
+        {
+            IdentifierNode i => i,
+            ArrayAccessNode x => LoadElement(x),
+            _ => throw new Exception($"{node.GetType().Name} is not a variable or array access.")
+        };
+    }
+
+    /// <summary>
+    /// Stores the value of a variable into target (a memory operand).
+    /// lenTarget receives the length for Str. arraySlot: target is an 8-byte array element.
+    /// </summary>
+    private void StoreValue(IdentifierNode src, string targetType, string target, string lenTarget, bool arraySlot)
+    {
+        if (targetType == "Str")
+        {
+            EmitCode($"mov rax, [rel {src.Name}]");
+            EmitCode($"mov {target}, rax");
+            EmitCode($"mov rax, [rel len_{src.Name}]");
+            EmitCode($"mov {lenTarget}, rax");
+        }
+        else if (targetType == "Bool")
+        {
+            EmitCode($"movzx eax, byte [rel {src.Name}]");
+            EmitCode(arraySlot ? $"mov {target}, rax" : $"mov {target}, al");
+        }
+        else if (targetType == "Dec" && src.Type == "Int")
+        {
+            EmitCode($"cvtsi2sd xmm0, qword [rel {src.Name}]");
+            EmitCode($"movsd {target}, xmm0");
+        }
+        else
+        {
+            EmitCode($"mov rax, [rel {src.Name}]");
+            EmitCode($"mov {target}, rax");
         }
     }
 
     private void GenerateOut(OutNode node)
     {
+        if (node.Value is ArrayAccessNode element)
+            node = new OutNode { Value = LoadElement(element) };
+
         if (node.Value is IdentifierNode i)
         {
             if (i.Type == "Str")
@@ -328,101 +462,6 @@ public class CodeGenerator
             {
                 EmitCode($"movzx rdi, byte [rel {i.Name}]");
                 EmitCode($"call PrintBool");
-            }
-        }
-        else if (node.Value is ArrayAccessNode x)
-        {
-            if (x.Type == "Str")
-            {
-                if (x.Access is IdentifierNode xi)
-                {
-                    EmitCode($"mov rcx, [rel {xi.Name}]");
-
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"mov rsi, [rbx + rcx*8]");
-                    EmitCode($"lea rbx, [rel len_{x.Array.Name}]");
-                    EmitCode($"mov rdx, [rbx + rcx*8]");
-
-                    EmitCode($"mov rax, 1");
-                    EmitCode($"mov rdi, 1");
-                    EmitCode($"syscall");
-                }
-                else if (x.Access is NumberNode xn)
-                {
-                    if (xn.Value.ToString()!.Contains('.'))
-                        throw new Exception($"Cannot access array with Dec.");
-
-                    EmitCode($"mov rcx, {xn.Value}");
-
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"mov rsi, [rbx + rcx*8]");
-                    EmitCode($"lea rbx, [rel len_{x.Array.Name}]");
-                    EmitCode($"mov rdx, [rbx + rcx*8]");
-
-                    EmitCode($"mov rax, 1");
-                    EmitCode($"mov rdi, 1");
-                    EmitCode($"syscall");
-                }
-            }
-            else if (x.Type == "Int")
-            {
-                if (x.Access is IdentifierNode xi)
-                {
-                    EmitCode($"mov rcx, [rel {xi.Name}]");
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"mov rdi, [rbx + rcx*8]");
-                    EmitCode("call PrintInt");
-                }
-                else if (x.Access is NumberNode xn)
-                {
-                    if (xn.Value.ToString()!.Contains('.'))
-                        throw new Exception($"Cannot access array with Dec.");
-
-                    EmitCode($"mov rcx, {xn.Value}");
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"mov rdi, [rbx + rcx*8]");
-                    EmitCode("call PrintInt");
-                }
-            }
-            else if (x.Type == "Dec")
-            {
-                if (x.Access is IdentifierNode xi)
-                {
-                    EmitCode($"mov rcx, [rel {xi.Name}]");
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"movsd xmm0, [rbx + rcx*8]");
-                    EmitCode("call PrintDec");
-                }
-                else if (x.Access is NumberNode xn)
-                {
-                    if (xn.Value.ToString()!.Contains('.'))
-                        throw new Exception($"Cannot access array with Dec.");
-
-                    EmitCode($"mov rcx, {xn.Value}");
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"movsd xmm0, [rbx + rcx*8]");
-                    EmitCode("call PrintDec");
-                }
-            }
-            else if (x.Type == "Bool")
-            {
-                if (x.Access is IdentifierNode xi)
-                {
-                    EmitCode($"mov rcx, [rel {xi.Name}]");
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"movzx rdi, byte [rbx + rcx*8]");
-                    EmitCode("call PrintBool");
-                }
-                else if (x.Access is NumberNode xn)
-                {
-                    if (xn.Value.ToString()!.Contains('.'))
-                        throw new Exception($"Cannot access array with Dec.");
-
-                    EmitCode($"mov rcx, {xn.Value}");
-                    EmitCode($"lea rbx, [rel {x.Array.Name}]");
-                    EmitCode($"movzx rdi, byte [rbx + rcx*8]");
-                    EmitCode("call PrintBool");
-                }
             }
         }
         else if (node.Value is LiteralNode l)
@@ -512,6 +551,17 @@ public class CodeGenerator
             While = true;
         }
         else throw new Exception($"Unexpected {node.GetType()}");
+
+        if (condition is ArrayAccessNode element)
+            condition = LoadElement(element);
+        else if (condition is ExpressionSequenceNode seq &&
+                seq.Values.Any(v => v is ArrayAccessNode))
+        {
+            ExpressionSequenceNode loaded = new();
+            loaded.Values.AddRange(seq.Values.Select(v =>
+                v is ArrayAccessNode a ? LoadElement(a) : v));
+            condition = loaded;
+        }
 
         if (condition is BoolLiteralNode b)
         {
@@ -1038,51 +1088,40 @@ public class CodeGenerator
         if (node.Count is NumberNode n)
         {
             string val = n.Value.ToString()!.Split('.')[0];
-
             EmitRoData($"rp_c_{repeatNum} dq {val}");
-            EmitData($"rp_i_{repeatNum} dq 0");
-            EmitData($"{node.Output.Name} dq 0");
-
-            EmitCode($"cmp qword [rel rp_c_{repeatNum}], 0");
-            EmitCode($"jg {repeatId}");
-
-            ActiveSection = repeatId;
-            GenerateBlock(node.Body);
-
-            EmitCode($"inc qword [rel rp_i_{repeatNum}]");
-            EmitCode($"mov rax, [rel rp_i_{repeatNum}]");
-            EmitCode($"mov [rel {node.Output.Name}], rax");
-
-            EmitCode($"mov rax, [rel rp_c_{repeatNum}]");
-            EmitCode($"cmp rax, [rel rp_i_{repeatNum}]");
-            EmitCode($"jg {repeatId}");
-            EmitCode($"jmp {continueat}");
-            Emit(cs, $"jmp {continueat}");
-            ActiveSection = continueat;
         }
-        else if (node.Count is IdentifierNode i && i.Type == "Int")
+        else
         {
-            EmitRoData($"rp_c_{repeatNum} dq {i.Name}");
-            EmitData($"rp_i_{repeatNum} dq 0");
-            EmitData($"{node.Output.Name} dq 0");
+            IdentifierNode count = AsIdentifier(node.Count);
+            EmitData($"rp_c_{repeatNum} dq 0");
 
-            EmitCode($"cmp qword [rel rp_c_{repeatNum}], 0");
-            EmitCode($"jg {repeatId}");
+            if (count.Type == "Dec")
+                EmitCode($"cvttsd2si rax, qword [rel {count.Name}]");
+            else
+                EmitCode($"mov rax, [rel {count.Name}]");
 
-            ActiveSection = repeatId;
-            GenerateBlock(node.Body);
-
-            EmitCode($"inc qword [rel rp_i_{repeatNum}]");
-            EmitCode($"mov rax, [rel rp_i_{repeatNum}]");
-            EmitCode($"mov [rel {node.Output.Name}], rax");
-
-            EmitCode($"mov rax, [rel rp_c_{repeatNum}]");
-            EmitCode($"cmp rax, [rel rp_i_{repeatNum}]");
-            EmitCode($"jg {repeatId}");
-            EmitCode($"jmp {continueat}");
-            Emit(cs, $"jmp {continueat}");
-            ActiveSection = continueat;
+            EmitCode($"mov [rel rp_c_{repeatNum}], rax");
         }
+
+        EmitData($"rp_i_{repeatNum} dq 0");
+        EmitData($"{node.Output.Name} dq 0");
+
+        EmitCode($"cmp qword [rel rp_c_{repeatNum}], 0");
+        EmitCode($"jg {repeatId}");
+
+        ActiveSection = repeatId;
+        GenerateBlock(node.Body);
+
+        EmitCode($"inc qword [rel rp_i_{repeatNum}]");
+        EmitCode($"mov rax, [rel rp_i_{repeatNum}]");
+        EmitCode($"mov [rel {node.Output.Name}], rax");
+
+        EmitCode($"mov rax, [rel rp_c_{repeatNum}]");
+        EmitCode($"cmp rax, [rel rp_i_{repeatNum}]");
+        EmitCode($"jg {repeatId}");
+        EmitCode($"jmp {continueat}");
+        Emit(cs, $"jmp {continueat}");
+        ActiveSection = continueat;
     }
 
     // Needs arrays first!
@@ -1127,38 +1166,49 @@ public class CodeGenerator
 
     private void GenerateAssign(AssignNode node)
     {
+        string name = node.Identifier.Name;
+        string targetType = node.Identifier.Type!;
+
         if (node.NewValue is LiteralNode l)
         {
             EmitRoData($"tl_{++LastId} db \"{l.Value}\", 10");
             EmitRoData($"len_tl_{LastId} equ $ - tl_{LastId}");
 
-            EmitCode($"mov qword [rel {node.Identifier.Name}], tl_{LastId}");
-            EmitCode($"mov qword [rel len_{node.Identifier.Name}], len_tl_{LastId}");
+            EmitCode($"mov qword [rel {name}], tl_{LastId}");
+            EmitCode($"mov qword [rel len_{name}], len_tl_{LastId}");
         }
         else if (node.NewValue is NumberNode n)
         {
-            if (n.Value.ToString()!.Contains('.'))
+            string value = n.Value.ToString()!;
+
+            if (value.Contains('.') || targetType == "Dec")
             {
-                EmitRoData($"td_{++LastId} dq {n.Value}");
+                if (!value.Contains('.'))
+                    value += ".0";
+
+                EmitRoData($"td_{++LastId} dq {value}");
 
                 EmitCode($"movsd xmm0, [rel td_{LastId}]");
-                EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
+                EmitCode($"movsd [rel {name}], xmm0");
             }
             else
-                EmitCode($"mov qword [rel {node.Identifier.Name}], {n.Value}");
+                EmitCode($"mov qword [rel {name}], {value}");
         }
         else if (node.NewValue is BoolLiteralNode b)
         {
             if (b.Value)
-                EmitCode($"mov byte [rel {node.Identifier.Name}], 1");
+                EmitCode($"mov byte [rel {name}], 1");
             else
-                EmitCode($"mov byte [rel {node.Identifier.Name}], 0");
+                EmitCode($"mov byte [rel {name}], 0");
         }
-        else if (node.NewValue is IdentifierNode i)
+        else if (node.NewValue is IdentifierNode or ArrayAccessNode)
         {
-            EmitCode($"mov rax, [rel {i.Name}]");
-            EmitCode($"mov qword [rel {node.Identifier.Name}], rax");
+            StoreValue(AsIdentifier(node.NewValue), targetType, $"[rel {name}]", $"[rel len_{name}]", false);
         }
+        else
+            throw new NotImplementedException(
+                $"Assigning a {node.NewValue.GetType().Name} to '{name}' is not supported yet."
+            );
     }
 
     private void GeneratePlusAssign(PlusAssignNode node)

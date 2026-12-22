@@ -16,7 +16,8 @@ extern PowInt
 extern PowDec
 
 _start:
-    mov rcx, [rel i]
+    call PrintPrefix
+	mov rcx, [rel i]
 	lea rbx, [rel abc]
 	movzx rdi, byte [rbx + rcx*8]
 	call PrintBool
