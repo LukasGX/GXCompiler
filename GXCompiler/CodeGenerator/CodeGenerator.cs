@@ -22,7 +22,7 @@ public class CodeGenerator
     private string LpcId = "";
     private string[] OcX = [];
 
-    public void Gen(AstNode rootNode)
+    public string Gen(AstNode rootNode)
     {
         VariableNames.Apply(rootNode);
         Generate(rootNode);
@@ -31,7 +31,7 @@ public class CodeGenerator
         EmitCode($"xor edi, edi");
         EmitCode($"syscall");
 
-        string asm = $"""
+        return $"""
         section .data
             {string.Join("\n\t", sections["section .data"])}
 
@@ -56,7 +56,6 @@ public class CodeGenerator
             .Where(x => x.Key.EndsWith("_o"))
             .Select(x => $"{x.Key}:\n{string.Join("\n", x.Value.Select(line => $"    {line}"))}"))}
         """;
-        File.WriteAllText("output.asm", asm);
     }
 
     private void Generate(AstNode node)

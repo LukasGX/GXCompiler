@@ -11,7 +11,7 @@ public class Validator
 {
     private Scope CurrentScope = new();
     private string? Namespace = null;
-    List<Exception> Errors = [];
+    public List<Exception> Errors { get; } = [];
 
     public void Val(AstNode node)
     {

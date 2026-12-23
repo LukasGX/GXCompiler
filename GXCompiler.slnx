@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="GXCompiler.csproj" />
+  <Project Path="GXCompiler.Tests/GXCompiler.Tests.csproj" />
+</Solution>

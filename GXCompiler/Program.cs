@@ -22,6 +22,6 @@ public static class Program {
 		validator.Val(rootNode);
 
 		CodeGenerator codeGenerator = new();
-		codeGenerator.Gen(rootNode);
+		File.WriteAllText("output.asm", codeGenerator.Gen(rootNode));
 	}
 }
