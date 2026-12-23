@@ -186,6 +186,18 @@ public class ProgramTests
     [InlineData("word == \"abc\"", true)]
     [InlineData("word == \"abd\"", false)]
     [InlineData("word != \"ab\"", true)]
+    [InlineData("!true", false)]
+    [InlineData("!false", true)]
+    [InlineData("!flags[1]", true)]
+    [InlineData("1 == 1", true)]
+    [InlineData("1 > 1.5", false)]
+    [InlineData("\"a\" == \"a\"", true)]
+    [InlineData("\"a\" != \"a\"", false)]
+    [InlineData("yes == true", true)]
+    [InlineData("yes == false", false)]
+    [InlineData("yes != flags[1]", true)]
+    [InlineData("flags[0] == yes", true)]
+    [InlineData("true != true", false)]
     public Task If_condition(string condition, bool expected) =>
         AssertPrints("bool yes = true; bool[] flags = [true, false]; int two = 2; dec half = 0.5; str word = \"abc\";" +
             $"if ({condition}) {{ out \"then\"; }} else {{ out \"else\"; }} out \"end\";",
@@ -198,6 +210,20 @@ public class ProgramTests
     public Task Else_if_chain(string value, string expected) =>
         AssertPrints($"int x = {value}; if (x == 1) {{ out \"one\"; }} else if (x == 2) {{ out \"two\"; }} else {{ out \"many\"; }} out \"end\";",
             expected, "end");
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("yes", true)]
+    [InlineData("!yes", false)]
+    [InlineData("flags[0]", true)]
+    [InlineData("half < two", true)]
+    [InlineData("two >= 3", false)]
+    [InlineData("word != \"x\"", true)]
+    [InlineData("yes == false", false)]
+    public Task Else_if_condition(string condition, bool expected) =>
+        AssertPrints("bool yes = true; bool[] flags = [true, false]; int two = 2; dec half = 0.5; str word = \"abc\";" +
+            $"if (false) {{ out \"if\"; }} else if ({condition}) {{ out \"then\"; }} else {{ out \"else\"; }} out \"end\";",
+            expected ? "then" : "else", "end");
 
     [Fact]
     public Task Nested_if() =>
@@ -231,6 +257,23 @@ public class ProgramTests
     public Task Switch_on_a_large_int() =>
         AssertPrints("int x = 5000000000; switch (x) { case 705032704 { out 1; } case 5000000000 { out 2; } }", "2");
 
+    [Fact]
+    public Task Switch_with_default_before_case() =>
+        AssertPrints("int x = 2; switch (x) { default { out 1; } case 2 { out 2; } } out 3;", "2", "3");
+
+    [Fact]
+    public Task Nested_switch() =>
+        AssertPrints("int x = 2; bool b = true; switch (x) { case 2 { switch (b) { case true { out 1; } } out 2; } default { out 3; } } out 4;",
+            "1", "2", "4");
+
+    [Theory]
+    [InlineData("switch (x) {} out 1;", "1")]
+    [InlineData("if (true) { switch (x) {} out 1; } out 2;", "1", "2")]
+    [InlineData("if (false) { out 1; } switch (x) {} out 2;", "2")]
+    [InlineData("repeat (2) { switch (x) {} out i; } out 9;", "0", "1", "9")]
+    public Task Empty_switch(string body, params string[] lines) =>
+        AssertPrints("int x = 2; " + body, lines);
+
     // Loops
 
     [Theory]
@@ -254,6 +297,11 @@ public class ProgramTests
     [InlineData("bool stop = false; while (!stop) { out 1; stop = true; }", "1")]
     [InlineData("str s = \"a\"; while (s == \"a\") { out s; s = \"b\"; }", "a")]
     [InlineData("int x = 5; while (x < 2) { out x; }")]
+    [InlineData("while (false) { out 1; }")]
+    [InlineData("bool go = true; while (go == true) { out 1; go = false; }", "1")]
+    [InlineData("int x = 0; while (x <= 1) { out x; x++; }", "0", "1")]
+    [InlineData("int x = 2; while (x > 0) { out x; x--; }", "2", "1")]
+    [InlineData("int x = 2; while (x >= 1) { out x; x--; }", "2", "1")]
     [InlineData("int x = 0; while (x < 2) { x++; out x; continue; out 9; }", "1", "2")]
     [InlineData("int x = 0; while (x < 2) { out x; break; }", "0")]
     public Task While(string body, params string[] lines) =>
