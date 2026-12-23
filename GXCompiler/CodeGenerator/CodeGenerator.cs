@@ -48,6 +48,7 @@ public class CodeGenerator
         extern PowInt
         extern PowDec
         extern IndexOutOfRange
+        extern IntegerOverflow
 
         _start:
             {string.Join("\n\t", sections["section .text"])}
@@ -189,6 +190,20 @@ public class CodeGenerator
         Emit(ActiveSection, instruction);
     }
 
+    /// <summary>
+    /// Writes the raw text of a string literal as a NASM string.
+    /// Backquoted NASM strings use the same escape sequences as GX.
+    /// </summary>
+    private static string Quote(object value)
+    {
+        string text = value.ToString()!
+            .Replace("`", "\\`")
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n");
+
+        return $"`{text}`";
+    }
+
     private void Pop(string section)
     {
         sections[section].RemoveAt(sections[section].Count - 1);
@@ -206,6 +221,9 @@ public class CodeGenerator
 
     private void GenerateBlock(BlockNode block)
     {
+        // Nested if statements overwrite JumpTo, but the enclosing chain still needs its own.
+        string outerJumpTo = JumpTo;
+
         for (int i = 0; i < block.Statements.Count; i++)
         {
             StatementNode statement = block.Statements[i];
@@ -228,13 +246,23 @@ public class CodeGenerator
 
             Generate(statement);
         }
+
+        JumpTo = outerJumpTo;
     }
 
     private void GenerateVariableDeclaration(VariableDeclarationNode node)
     {
-        if (node.Value is LiteralNode l)
+        bool insideLoop = LpcId != "";
+
+        if (insideLoop && node.Value is LiteralNode or NumberNode or BoolLiteralNode)
         {
-            EmitRoData($"tl_{++LastId} db \"{l.Value}\", 10");
+            // Initial data is only set once, so store the value on every pass.
+            EmitStorage(node.Name, node.Type);
+            GenerateAssign(new AssignNode(new IdentifierNode(node.Name) { Type = node.Type }, node.Value));
+        }
+        else if (node.Value is LiteralNode l)
+        {
+            EmitRoData($"tl_{++LastId} db {Quote(l.Value)}, 10");
             EmitRoData($"len_tl_{LastId} equ $ - tl_{LastId}");
 
             EmitData($"{node.Name} dq tl_{LastId}");
@@ -289,7 +317,7 @@ public class CodeGenerator
             {
                 string id = $"tl_{++LastId}";
 
-                EmitRoData($"{id} db \"{ln.Value}\", 10");
+                EmitRoData($"{id} db {Quote(ln.Value)}, 10");
                 EmitRoData($"len_{id} equ $ - {id}");
 
                 slots.Add(id);
@@ -465,7 +493,7 @@ public class CodeGenerator
         }
         else if (node.Value is LiteralNode l)
         {
-            EmitRoData($"lit_{++LastId} db \"{l.Value}\", 10");
+            EmitRoData($"lit_{++LastId} db {Quote(l.Value)}, 10");
             EmitRoData($"len_lit_{LastId} equ $ - lit_{LastId}");
 
             EmitCode($"mov rax, 1");
@@ -518,7 +546,7 @@ public class CodeGenerator
     private void GenerateExit()
     {
         EmitCode($"mov eax, 60");
-        EmitCode($"mov edi, edi");
+        EmitCode($"xor edi, edi");
         EmitCode($"syscall");
     }
 
@@ -643,7 +671,7 @@ public class CodeGenerator
                 if (ls is LiteralNode ll)
                 {
                     leftId = $"lit_{++LastId}";
-                    EmitRoData($"{leftId} db \"{ll.Value}\", 10");
+                    EmitRoData($"{leftId} db {Quote(ll.Value)}, 10");
                     EmitRoData($"len_{leftId} equ $ - {leftId}");
                 }
                 else if (ls is IdentifierNode li)
@@ -658,7 +686,7 @@ public class CodeGenerator
                 if (rs is LiteralNode rl)
                 {
                     rightId = $"lit_{++LastId}";
-                    EmitRoData($"{rightId} db \"{rl.Value}\", 10");
+                    EmitRoData($"{rightId} db {Quote(rl.Value)}, 10");
                     EmitRoData($"len_{rightId} equ $ - {rightId}");
                 }
                 else if (rs is IdentifierNode ri)
@@ -805,13 +833,13 @@ public class CodeGenerator
                 else if (nop is NotEqualNode)
                     EmitCode($"{(While ? "je" : "jne")} {newSection}");
                 else if (nop is LowerNode)
-                    EmitCode($"{(While ? "jge" : (dec ? "jb" : "jl"))} {newSection}");
+                    EmitCode($"{(While ? (dec ? "jae" : "jge") : (dec ? "jb" : "jl"))} {newSection}");
                 else if (nop is LowerOrEqualNode)
-                    EmitCode($"{(While ? "jg" : (dec ? "jbe" : "jle"))} {newSection}");
+                    EmitCode($"{(While ? (dec ? "ja" : "jg") : (dec ? "jbe" : "jle"))} {newSection}");
                 else if (nop is GreaterNode)
-                    EmitCode($"{(While ? "jle" : (dec ? "ja" : "jg"))} {newSection}");
+                    EmitCode($"{(While ? (dec ? "jbe" : "jle") : (dec ? "ja" : "jg"))} {newSection}");
                 else if (nop is GreaterOrEqualNode)
-                    EmitCode($"{(While ? "jl" : (dec ? "jae" : "jge"))} {newSection}");
+                    EmitCode($"{(While ? (dec ? "jb" : "jl") : (dec ? "jae" : "jge"))} {newSection}");
 
                 if (If)
                 {
@@ -952,7 +980,7 @@ public class CodeGenerator
         {
             if (node.Expression is LiteralNode l)
             {
-                EmitRoData($"lit_{++LastId} db \"{l.Value}\", 10");
+                EmitRoData($"lit_{++LastId} db {Quote(l.Value)}, 10");
                 EmitRoData($"len_lit_{LastId} equ $ - lit_{LastId}");
 
                 EmitCode($"mov rsi, [rel {cmp.Name}]");
@@ -994,7 +1022,8 @@ public class CodeGenerator
                 if (n.Value.ToString()!.Contains('.'))
                     throw new Exception($"Invalid case statement.");
 
-                EmitCode($"cmp qword [rel {cmp.Name}], {n.Value}");
+                EmitCode($"mov rax, {n.Value}");
+                EmitCode($"cmp [rel {cmp.Name}], rax");
                 
                 EmitCode($"je .cs_{++LastId}_o");
                 ActiveSection = $".cs_{LastId}_o";
@@ -1021,10 +1050,12 @@ public class CodeGenerator
         {
             if (node.Expression is NumberNode n)
             {
-                if (!n.Value.ToString()!.Contains('.'))
-                    throw new Exception($"Invalid case statement.");
+                string value = n.Value.ToString()!;
 
-                EmitData($"dec_{++LastId} dq {n.Value}");
+                if (!value.Contains('.'))
+                    value += ".0";
+
+                EmitData($"dec_{++LastId} dq {value}");
 
                 EmitCode($"movsd xmm0, [rel {cmp.Name}]");
                 EmitCode($"movsd xmm1, [rel dec_{LastId}]");
@@ -1052,6 +1083,20 @@ public class CodeGenerator
             }
             else throw new Exception($"Invalid case statement.");
         }
+        else if (type == "Bool")
+        {
+            if (node.Expression is not BoolLiteralNode b)
+                throw new Exception($"Invalid case statement.");
+
+            EmitCode($"cmp byte [rel {cmp.Name}], {(b.Value ? 1 : 0)}");
+
+            EmitCode($"je .cs_{++LastId}_o");
+            ActiveSection = $".cs_{LastId}_o";
+            GenerateBlock(node.Body);
+            EmitCode($"jmp {continueat}");
+            Emit(cs, $"jmp {continueat}");
+            ActiveSection = cs;
+        }
         else throw new Exception($"Invalid case statement.");
     }
 
@@ -1072,6 +1117,9 @@ public class CodeGenerator
         int repeatNum = LastId;
         string continueat = $".cnt_{++LastId}_o";
         string cs = ActiveSection;
+
+        string outerLpcId = LpcId;
+        string[] outerOcX = OcX;
 
         LpcId = continueat;
         OcX = [
@@ -1105,6 +1153,10 @@ public class CodeGenerator
         EmitData($"rp_i_{repeatNum} dq 0");
         EmitData($"{node.Output.Name} dq 0");
 
+        // Reset on every start, because the loop may run more than once.
+        EmitCode($"mov qword [rel rp_i_{repeatNum}], 0");
+        EmitCode($"mov qword [rel {node.Output.Name}], 0");
+
         EmitCode($"cmp qword [rel rp_c_{repeatNum}], 0");
         EmitCode($"jg {repeatId}");
 
@@ -1121,6 +1173,9 @@ public class CodeGenerator
         EmitCode($"jmp {continueat}");
         Emit(cs, $"jmp {continueat}");
         ActiveSection = continueat;
+
+        LpcId = outerLpcId;
+        OcX = outerOcX;
     }
 
     // Needs arrays first!
@@ -1131,6 +1186,9 @@ public class CodeGenerator
         string wh = $".wh_{++LastId}_o";
         string cnt = $".cnt_{++LastId}_o";
 
+        string outerLpcId = LpcId;
+        string[] outerOcX = OcX;
+
         LpcId = cnt;
         OcX = [$"jmp {wh}"];
 
@@ -1140,6 +1198,9 @@ public class CodeGenerator
         GenerateBlock(node.Body);
         EmitCode($"jmp {wh}");
         ActiveSection = cnt;
+
+        LpcId = outerLpcId;
+        OcX = outerOcX;
     }
 
     private void GenerateContinue()
@@ -1155,12 +1216,12 @@ public class CodeGenerator
 
     private void GenerateIncrement(IncrementNode node)
     {
-        EmitCode($"inc qword [rel {node.Identifier.Name}]");
+        GeneratePlusAssign(new PlusAssignNode(node.Identifier, new NumberNode("1")));
     }
 
     private void GenerateDecrement(DecrementNode node)
     {
-        EmitCode($"dec qword [rel {node.Identifier.Name}]");
+        GenerateMinusAssign(new MinusAssignNode(node.Identifier, new NumberNode("1")));
     }
 
     private void GenerateAssign(AssignNode node)
@@ -1170,7 +1231,7 @@ public class CodeGenerator
 
         if (node.NewValue is LiteralNode l)
         {
-            EmitRoData($"tl_{++LastId} db \"{l.Value}\", 10");
+            EmitRoData($"tl_{++LastId} db {Quote(l.Value)}, 10");
             EmitRoData($"len_tl_{LastId} equ $ - tl_{LastId}");
 
             EmitCode($"mov qword [rel {name}], tl_{LastId}");
@@ -1191,7 +1252,10 @@ public class CodeGenerator
                 EmitCode($"movsd [rel {name}], xmm0");
             }
             else
-                EmitCode($"mov qword [rel {name}], {value}");
+            {
+                EmitCode($"mov rax, {value}");
+                EmitCode($"mov [rel {name}], rax");
+            }
         }
         else if (node.NewValue is BoolLiteralNode b)
         {
@@ -1219,7 +1283,9 @@ public class CodeGenerator
             if (val.Contains('.'))
                 throw new Exception($"Cannot assign Dec to Int.");
 
-            EmitCode($"add qword [rel {node.Identifier.Name}], {val}");
+            EmitCode($"mov rax, {val}");
+            EmitCode($"add [rel {node.Identifier.Name}], rax");
+            EmitCode($"jo IntegerOverflow");
         }
         else
         {
@@ -1242,7 +1308,9 @@ public class CodeGenerator
             if (val.Contains('.'))
                 throw new Exception($"Cannot assign Dec to Int.");
 
-            EmitCode($"sub qword [rel {node.Identifier.Name}], {val}");
+            EmitCode($"mov rax, {val}");
+            EmitCode($"sub [rel {node.Identifier.Name}], rax");
+            EmitCode($"jo IntegerOverflow");
         }
         else
         {
@@ -1266,7 +1334,9 @@ public class CodeGenerator
                 throw new Exception($"Cannot assign Dec to Int.");
 
             EmitCode($"mov rax, [rel {node.Identifier.Name}]");
-            EmitCode($"imul rax, {val}");
+            EmitCode($"mov rcx, {val}");
+            EmitCode($"imul rax, rcx");
+            EmitCode($"jo IntegerOverflow");
             EmitCode($"mov [rel {node.Identifier.Name}], rax");
         }
         else
@@ -1291,9 +1361,20 @@ public class CodeGenerator
                 throw new Exception($"Cannot assign Dec to Int.");
 
             EmitCode($"mov rax, [rel {node.Identifier.Name}]");
-            EmitCode($"cqo");
-            EmitCode($"mov rcx, {val}");
-            EmitCode($"idiv rcx");
+
+            if (long.Parse(val) == -1)
+            {
+                // idiv would crash on the only quotient that overflows.
+                EmitCode($"neg rax");
+                EmitCode($"jo IntegerOverflow");
+            }
+            else
+            {
+                EmitCode($"cqo");
+                EmitCode($"mov rcx, {val}");
+                EmitCode($"idiv rcx");
+            }
+
             EmitCode($"mov [rel {node.Identifier.Name}], rax");
         }
         else

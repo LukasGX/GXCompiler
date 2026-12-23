@@ -13,6 +13,9 @@ section .rodata
     index_error db "Error: index out of range", 10
     index_error_len equ $ - index_error
 
+    overflow_error db "Error: integer overflow", 10
+    overflow_error_len equ $ - overflow_error
+
 section .text
 global PrintInt
 global PrintDec
@@ -22,6 +25,7 @@ global CompareStrings
 global PowInt
 global PowDec
 global IndexOutOfRange
+global IntegerOverflow
 
 ; Prints the index error to stderr and exits with code 1. Never returns.
 IndexOutOfRange:
@@ -29,6 +33,17 @@ IndexOutOfRange:
     mov rdi, 2
     mov rsi, index_error
     mov rdx, index_error_len
+    syscall
+    mov rax, 60
+    mov rdi, 1
+    syscall
+
+; Prints the overflow error to stderr and exits with code 1. Never returns.
+IntegerOverflow:
+    mov rax, 1
+    mov rdi, 2
+    mov rsi, overflow_error
+    mov rdx, overflow_error_len
     syscall
     mov rax, 60
     mov rdi, 1
@@ -54,12 +69,14 @@ PowInt:
     jz .pow_skip
 
     imul rax, rcx
+    jo IntegerOverflow
 
 .pow_skip:
     shr rsi, 1
     jz .pow_done
 
     imul rcx, rcx
+    jo IntegerOverflow
     jmp .pow_loop
 
 .pow_done:

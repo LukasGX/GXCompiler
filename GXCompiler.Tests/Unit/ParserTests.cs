@@ -194,6 +194,15 @@ public class ParserTests
     }
 
     [Theory]
+    [InlineData("true", typeof(BoolLiteralNode))]
+    [InlineData("go", typeof(IdentifierNode))]
+    [InlineData("flags[0]", typeof(ArrayAccessNode))]
+    public void While_with_a_single_value(string condition, Type expected)
+    {
+        Assert.IsType(expected, Gx.ParseStatement<WhileNode>($"while ({condition}) {{}}").Condition);
+    }
+
+    [Theory]
     [InlineData("out 1;", "Unexpected Token: Out")]
     [InlineData("entrypoint( {}", "Expected RightParen, got LeftBrace")]
     [InlineData("entrypoint() { exit;", "Expected RightBrace, got EOF")]

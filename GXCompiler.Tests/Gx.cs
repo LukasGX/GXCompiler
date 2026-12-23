@@ -9,7 +9,7 @@ namespace GXCompiler.Tests;
 internal static class Gx
 {
     /// <summary>Wraps statements in an entrypoint.</summary>
-    public static string Main(string body) => $"entrypoint() {{\n{body}\n}}";
+    public static string InEntrypoint(string body) => $"entrypoint() {{\n{body}\n}}";
 
     public static List<Token> Lex(string source) => new Lexer().Lex(source);
 
@@ -17,7 +17,7 @@ internal static class Gx
 
     /// <summary>Parses statements placed inside an entrypoint.</summary>
     public static List<StatementNode> ParseBody(string body) =>
-        Parse(Main(body)).Entrypoint!.Body.Statements;
+        Parse(InEntrypoint(body)).Entrypoint!.Body.Statements;
 
     /// <summary>Parses exactly one statement and checks its node type.</summary>
     public static T ParseStatement<T>(string statement) where T : StatementNode =>
@@ -40,12 +40,12 @@ internal static class Gx
     }
 
     /// <summary>Returns the validation error messages of statements inside an entrypoint.</summary>
-    public static List<string> Validate(string body) => ValidateProgram(Main(body));
+    public static List<string> Validate(string body) => ValidateProgram(InEntrypoint(body));
 
     /// <summary>Compiles statements inside an entrypoint to assembly.</summary>
     public static string Compile(string body)
     {
-        ProgramNode program = Parse(Main(body));
+        ProgramNode program = Parse(InEntrypoint(body));
         new Validator().Val(program);
         return new CodeGenerator().Gen(program);
     }

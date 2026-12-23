@@ -134,6 +134,9 @@ public class Lexer()
                         break;
                     }
 
+                    if (backslashCount % 2 == 1 && current is not ('"' or '\\' or 'n' or 't'))
+                        throw new Exception($"Unknown escape sequence: \\{current}");
+
                     value += current;
 
                     if (current == '\\')
@@ -240,6 +243,7 @@ public class Lexer()
                         line,
                         column
                     ));
+                    i++;
                     column++;
                     continue;
                 }
@@ -472,8 +476,8 @@ public class Lexer()
                         line,
                         column
                     ));
-                    i += 2;
-                    column += 2;
+                    i++;
+                    column++;
                     continue;
                 }
             }

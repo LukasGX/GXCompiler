@@ -17,7 +17,7 @@ public class CodeGeneratorTests
     [InlineData("int x = 5;", "v_x dq 5")]
     [InlineData("dec d = 5;", "v_d dq 5.0")]
     [InlineData("bool b = true;", "v_b db 1")]
-    [InlineData("str s = \"hi\";", "db \"hi\", 10")]
+    [InlineData("str s = \"hi\";", "db `hi`, 10")]
     [InlineData("int[] a = [1, 2];", "v_a dq 1, 2")]
     [InlineData("int[] a = [1, 2];", "cnt_v_a equ 2")]
     [InlineData("dec[] a = [1, 2.5];", "v_a dq 1.0, 2.5")]

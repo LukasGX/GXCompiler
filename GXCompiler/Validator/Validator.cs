@@ -11,6 +11,8 @@ public class Validator
 {
     private Scope CurrentScope = new();
     private string? Namespace = null;
+    private int LoopDepth = 0;
+    private string SwitchType = "";
     public List<Exception> Errors { get; } = [];
 
     public void Val(AstNode node)
@@ -151,7 +153,8 @@ public class Validator
                 ValidatePowerAssign(powerAssign);
                 break;
 
-            case NumberNode:
+            case NumberNode number:
+                ValidateNumber(number);
                 break;
 
             case BoolLiteralNode:
@@ -189,6 +192,9 @@ public class Validator
 
     private void ValidateProgram(ProgramNode node)
     {
+        foreach (DirectiveNode directive in node.Directives)
+            Validate(directive);
+
         if (node.Entrypoint is null)
         {
             Errors.Add(new Exception("No entrypoint found."));
@@ -230,10 +236,7 @@ public class Validator
                 {
                     Errors.Add(new Exception($"{st.GetType()} not allowed inside switch statements."));
                 }
-                else if (st is ContinueNode or BreakNode &&
-                        parentType != typeof(IterateNode) &&
-                        parentType != typeof(RepeatNode) &&
-                        parentType != typeof(WhileNode))
+                else if (st is ContinueNode or BreakNode && LoopDepth == 0)
                 {
                     string kind = st is ContinueNode ? "continue" : "break";
                     Errors.Add(new Exception($"Orphaned {kind} statement."));
@@ -350,7 +353,10 @@ public class Validator
         )
             Errors.Add(new Exception($"Switch identifier cannot be {identifierType}."));
 
+        string outerSwitchType = SwitchType;
+        SwitchType = identifierType;
         ValidateBlock(node.Body, typeof(SwitchNode));
+        SwitchType = outerSwitchType;
     }
 
     private void ValidateCase(CaseNode node)
@@ -365,6 +371,8 @@ public class Validator
             identifierType != "Bool"
         )
             Errors.Add(new Exception($"Case expression cannot be {identifierType}."));
+        else if (SwitchType != "" && !IsAssignable(identifierType, SwitchType))
+            Errors.Add(new Exception($"Case of type {identifierType} does not fit switch on {SwitchType}."));
 
         ValidateBlock(node.Body, typeof(CaseNode));
     }
@@ -378,12 +386,9 @@ public class Validator
     {
         Validate(node.Count);
 
-        if (CurrentScope.Lookup(node.Output.Name) is not null)
-            Errors.Add(new Exception($"Variable {node.Output.Name} already exists."));
-
-        CurrentScope.Declare(
-            new Symbol(node.Output.Name, "Int")
-        );
+        // Only the whole part of a Dec count is used, and it must fit into Int.
+        if (node.Count is NumberNode n && n.Value.ToString()!.Contains('.'))
+            ValidateNumber(new NumberNode(n.Value.ToString()!.Split('.')[0]));
 
         string countType = GetExpressionType(node.Count);
 
@@ -392,7 +397,7 @@ public class Validator
         )
             Errors.Add(new Exception($"Repeat count cannot be {countType}."));
 
-        ValidateBlock(node.Body, typeof(RepeatNode));
+        ValidateLoopBody(node.Body, typeof(RepeatNode), node.Output, "Int");
     }
 
     private void ValidateIterate(IterateNode node)
@@ -404,7 +409,34 @@ public class Validator
         if (!arrType.EndsWith("[]"))
             Errors.Add(new Exception($"Cannot iterate over {arrType}"));
 
-        ValidateBlock(node.Body, typeof(IterateNode));
+        ValidateLoopBody(
+            node.Body,
+            typeof(IterateNode),
+            node.Output,
+            arrType.EndsWith("[]") ? arrType[..^2] : ""
+        );
+    }
+
+    /// <summary>
+    /// Validates a loop body. The output variable, if any, only exists inside the body.
+    /// </summary>
+    private void ValidateLoopBody(BlockNode body, Type loopType, IdentifierNode? output = null, string outputType = "")
+    {
+        EnterScope();
+        LoopDepth++;
+
+        if (output is not null)
+        {
+            if (CurrentScope.Lookup(output.Name) is not null)
+                Errors.Add(new Exception($"Variable {output.Name} already exists."));
+
+            CurrentScope.Declare(new Symbol(output.Name, outputType));
+        }
+
+        ValidateBlock(body, loopType);
+
+        LoopDepth--;
+        ExitScope();
     }
 
     private void ValidateWhile(WhileNode node)
@@ -418,17 +450,53 @@ public class Validator
                 $"While condition must be Bool, got {conditionType}."
             ));
 
-        ValidateBlock(node.Body, typeof(WhileNode));
+        ValidateLoopBody(node.Body, typeof(WhileNode));
     }
 
     private void ValidateIncrement(IncrementNode node)
     {
         Validate(node.Identifier);
+
+        string type = GetExpressionType(node.Identifier);
+
+        if (type != "Int" &&
+            type != "Dec"
+        )
+            Errors.Add(new Exception($"Cannot increment {type}."));
     }
 
     private void ValidateDecrement(DecrementNode node)
     {
         Validate(node.Identifier);
+
+        string type = GetExpressionType(node.Identifier);
+
+        if (type != "Int" &&
+            type != "Dec"
+        )
+            Errors.Add(new Exception($"Cannot decrement {type}."));
+    }
+
+    /// <summary>
+    /// A number without a fraction is an Int and must fit into 64 bits.
+    /// </summary>
+    private void ValidateNumber(NumberNode node)
+    {
+        string value = node.Value.ToString()!;
+
+        if (!value.Contains('.') && !long.TryParse(value, out _))
+            Errors.Add(new Exception($"Integer overflow: {value} does not fit into Int."));
+    }
+
+    /// <summary>
+    /// The operand of +=, -=, *= and /= must fit the type of the target.
+    /// </summary>
+    private void ValidateAssignOperand(string targetType, NumberNode operand)
+    {
+        Validate(operand);
+
+        if (targetType == "Int" && GetExpressionType(operand) == "Dec")
+            Errors.Add(new Exception("Cannot assign Dec to Int."));
     }
 
     private void ValidateAssign(AssignNode node)
@@ -455,6 +523,8 @@ public class Validator
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot plusassign on {type}."));
+
+        ValidateAssignOperand(type, node.Number);
     }
 
     private void ValidateMinusAssign(MinusAssignNode node)
@@ -467,6 +537,8 @@ public class Validator
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot minusassign on {type}."));
+
+        ValidateAssignOperand(type, node.Number);
     }
 
     private void ValidateMultiplyAssign(MultiplyAssignNode node)
@@ -479,6 +551,8 @@ public class Validator
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot multiplyassign on {type}."));
+
+        ValidateAssignOperand(type, node.Number);
     }
 
     private void ValidateDivideAssign(DivideAssignNode node)
@@ -491,6 +565,11 @@ public class Validator
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot divideassign on {type}."));
+
+        ValidateAssignOperand(type, node.Number);
+
+        if (node.Number.Value.ToString()!.All(c => c is '-' or '0' or '.'))
+            Errors.Add(new Exception("Cannot divide by zero."));
     }
 
     private void ValidatePowerAssign(PowerAssignNode node)
@@ -503,6 +582,13 @@ public class Validator
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot powerassign on {type}."));
+
+        Validate(node.Number);
+
+        if (GetExpressionType(node.Number) == "Dec")
+            Errors.Add(new Exception("Exponent must be Int, got Dec."));
+        else if (long.TryParse(node.Number.Value.ToString(), out long exponent) && exponent < 0)
+            Errors.Add(new Exception("Exponent cannot be negative."));
     }
 
     private void ValidateArray(ArrayNode node)
@@ -817,7 +903,10 @@ public class Validator
         string ParseAtom()
         {
             if (pos >= v.Count)
+            {
                 Errors.Add(new Exception("Unexpected end of expression."));
+                return "";
+            }
 
             ExpressionNode n = v[pos];
 
@@ -834,6 +923,8 @@ public class Validator
             if (n is NumberNode or BoolLiteralNode or LiteralNode or IdentifierNode)
             {
                 pos++;
+                if (n is NumberNode number)
+                    ValidateNumber(number);
                 return GetExpressionType(n);
             }
 

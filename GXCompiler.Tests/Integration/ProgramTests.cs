@@ -26,8 +26,16 @@ public class ProgramTests
     public Task Shout_adds_a_prefix() =>
         AssertPrints("int x = 5; shout \"hi\"; shout x; shout true;", "[!] hi", "[!] 5", "[!] true");
 
-    [Fact(Skip = "Compiler bug: escaped quotes are written unescaped into the assembly, which nasm rejects.")]
+    [Fact]
     public Task Escaped_quote() => AssertPrints("out \"a\\\"b\";", "a\"b");
+
+    [Theory]
+    [InlineData("a\\nb", "a\nb")]
+    [InlineData("a\\tb", "a\tb")]
+    [InlineData("a\\\\nb", "a\\nb")]
+    [InlineData("`a` 'b' ü", "`a` 'b' ü")]
+    public Task Special_characters_in_strings(string literal, string expected) =>
+        AssertPrints($"str s = \"{literal}\"; out s; out \"{literal}\";", expected, expected);
 
     [Fact]
     public async Task Exit_stops_the_program()
@@ -36,7 +44,7 @@ public class ProgramTests
         Assert.Equal("1\n", result.Output);
     }
 
-    [Fact(Skip = "Compiler bug: exit leaves whatever is in edi as the exit code, for example 1 after out.")]
+    [Fact]
     public Task Exit_reports_success() => AssertPrints("out 1; exit;", "1");
 
     // Variables
@@ -65,11 +73,11 @@ public class ProgramTests
     public Task Int_widens_to_dec() =>
         AssertPrints("int i = 3; dec d = i; d += 0.5; out d; d = i; d += 0.25; out d;", "3.5", "3.25");
 
-    [Fact(Skip = "Compiler bug: assigning a number beyond 32 bits truncates it.")]
+    [Fact]
     public Task Assigning_a_large_int() =>
         AssertPrints("int x = 0; x = 5000000000; out x;", "5000000000");
 
-    [Fact(Skip = "Compiler bug: same-named variables in sibling scopes produce duplicate assembly labels.")]
+    [Fact]
     public Task Same_name_in_sibling_scopes() =>
         AssertPrints("if (true) { int x = 1; out x; } if (true) { int x = 2; out x; }", "1", "2");
 
@@ -96,11 +104,40 @@ public class ProgramTests
     public Task Dec_arithmetic(string statement, string expected) =>
         AssertPrints($"dec d = 2.5; {statement} out d;", expected);
 
-    [Theory(Skip = "Compiler bug: ++ and -- on Dec change the raw bits instead of adding or subtracting 1.")]
+    [Theory]
     [InlineData("d++;", "3.5")]
     [InlineData("d--;", "1.5")]
     public Task Dec_increment_and_decrement(string statement, string expected) =>
         AssertPrints($"dec d = 2.5; {statement} out d;", expected);
+
+    [Theory]
+    [InlineData("int x = 1; x += 5000000000;", "5000000001")]
+    [InlineData("int x = 1; x -= 5000000000;", "-4999999999")]
+    [InlineData("int x = 3; x *= 5000000000;", "15000000000")]
+    [InlineData("int x = 15000000000; x /= 5000000000;", "3")]
+    [InlineData("int x = 5; x /= -1;", "-5")]
+    [InlineData("int x = 9223372036854775806; x++;", "9223372036854775807")]
+    [InlineData("int x = -9223372036854775807; x--;", "-9223372036854775808")]
+    [InlineData("int x = 2; x ^= 62;", "4611686018427387904")]
+    [InlineData("int x = -2; x ^= 63;", "-9223372036854775808")]
+    [InlineData("int x = -1; x ^= 9223372036854775807;", "-1")]
+    public Task Large_int_arithmetic(string body, string expected) =>
+        AssertPrints($"{body} out x;", expected);
+
+    [Theory]
+    [InlineData("int x = 9223372036854775807; x += 1;")]
+    [InlineData("int x = 9223372036854775807; x++;")]
+    [InlineData("int x = -9223372036854775808; x -= 1;")]
+    [InlineData("int x = -9223372036854775808; x--;")]
+    [InlineData("int x = 5000000000; x *= 5000000000;")]
+    [InlineData("int x = -9223372036854775808; x /= -1;")]
+    [InlineData("int x = 2; x ^= 63;")]
+    [InlineData("int x = 3; x ^= 64;")]
+    public async Task Integer_overflow_stops_the_program(string body)
+    {
+        RunResult result = await Run($"out \"before\"; {body} out x;");
+        Assert.Equal(new RunResult("before\n", "Error: integer overflow\n", 1), result);
+    }
 
     // Arrays
 
@@ -166,7 +203,7 @@ public class ProgramTests
     public Task Nested_if() =>
         AssertPrints("if (true) { if (false) { out 1; } else { out 2; } out 3; } out 4;", "2", "3", "4");
 
-    [Theory(Skip = "Compiler bug: an if nested in else or else if overwrites the jump target, which can leave a label undefined that nasm then rejects.")]
+    [Theory]
     [InlineData("if (false) {} else { if (true) { out 1; } } out 2;")]
     [InlineData("if (false) {} else if (true) { if (true) { out 1; } } out 2;")]
     public Task If_nested_in_else(string body) => AssertPrints(body, "1", "2");
@@ -182,9 +219,17 @@ public class ProgramTests
         await AssertPrints($"{declaration} switch (x) {{ case {other} {{ out 1; }} }} out 4;", "4");
     }
 
-    [Fact(Skip = "Compiler bug: the validator accepts switch on Bool, but the code generator throws.")]
+    [Fact]
     public Task Switch_on_bool() =>
         AssertPrints("bool b = true; switch (b) { case true { out 1; } case false { out 2; } }", "1");
+
+    [Fact]
+    public Task Switch_on_dec_with_a_whole_number() =>
+        AssertPrints("dec d = 2; switch (d) { case 1 { out 1; } case 2 { out 2; } }", "2");
+
+    [Fact]
+    public Task Switch_on_a_large_int() =>
+        AssertPrints("int x = 5000000000; switch (x) { case 705032704 { out 1; } case 5000000000 { out 2; } }", "2");
 
     // Loops
 
@@ -199,7 +244,7 @@ public class ProgramTests
     public Task Repeat(string body, params string[] lines) =>
         AssertPrints(body + " out \"end\";", [.. lines, "end"]);
 
-    [Fact(Skip = "Compiler bug: the counter of an inner repeat is not reset when the outer loop runs again.")]
+    [Fact]
     public Task Nested_repeat() =>
         AssertPrints("repeat (2 | a) { repeat (2 | b) { out b; } }", "0", "1", "0", "1");
 
@@ -214,19 +259,49 @@ public class ProgramTests
     public Task While(string body, params string[] lines) =>
         AssertPrints(body + " out \"end\";", [.. lines, "end"]);
 
-    [Fact(Skip = "Compiler bug: while uses signed jumps after a Dec comparison, so the loop condition is evaluated wrongly.")]
+    [Fact]
     public Task While_with_dec_comparison() =>
         AssertPrints("dec d = 0.5; while (d < 2) { out d; d += 1; }", "0.5", "1.5");
 
-    [Fact(Skip = "Compiler bug: the code generator throws for a while condition that is a single Bool.")]
+    [Fact]
     public Task While_with_single_bool() =>
         AssertPrints("bool go = true; while (go) { out 1; go = false; }", "1");
 
-    [Fact(Skip = "Compiler bug: after an inner loop, break leaves the inner loop again instead of the outer one.")]
+    [Fact]
     public Task Break_after_an_inner_loop() =>
         AssertPrints("int x = 0; while (x < 3) { x++; repeat (1) { out i; } break; } out x;", "0", "1");
 
-    [Fact(Skip = "Compiler bug: a constant declaration inside a loop is initialized only once.")]
+    [Theory]
+    [InlineData("while (true) { x++; if (x == 2) { continue; } else if (x == 4) { break; } out x; }", "1", "3")]
+    [InlineData("while (true) { x++; switch (x) { case 2 { continue; } case 4 { break; } } out x; }", "1", "3")]
+    [InlineData("repeat (9) { if (i == 1) { continue; } if (i == 3) { break; } out i; }", "0", "2")]
+    [InlineData("while (x < 2) { x++; repeat (5) { if (i == 1) { break; } out i; } if (x == 1) { continue; } out 9; }", "0", "0", "9")]
+    public Task Break_and_continue_inside_if_and_switch(string loop, params string[] lines) =>
+        AssertPrints($"int x = 0; {loop} out \"end\";", [.. lines, "end"]);
+
+    [Theory]
+    [InlineData("d < 2", "0.5", "1.5")]
+    [InlineData("d <= 1.5", "0.5", "1.5")]
+    [InlineData("2 > d", "0.5", "1.5")]
+    [InlineData("1.5 >= d", "0.5", "1.5")]
+    public Task While_with_each_dec_comparison(string condition, params string[] lines) =>
+        AssertPrints($"dec d = 0.5; while ({condition}) {{ out d; d++; }}", lines);
+
+    [Fact]
+    public Task Consecutive_repeats() =>
+        AssertPrints("repeat (2) { out i; } repeat (1) { out i; } int i = 7; out i;", "0", "1", "0", "7");
+
+    [Fact]
+    public Task Same_name_in_sibling_scopes_with_other_types() =>
+        AssertPrints("if (true) { str x = \"a\"; out x; } if (true) { int[] x = [5]; int k = 0; out x[k]; } bool x = true; out x;",
+            "a", "5", "true");
+
+    [Fact]
+    public Task Declarations_of_every_type_in_a_loop() =>
+        AssertPrints("repeat (2) { str s = \"a\"; dec d = 1; bool b = true; out s; out d; out b; s = \"b\"; d += 0.5; b = false; }",
+            "a", "1", "true", "a", "1", "true");
+
+    [Fact]
     public Task Declaration_in_a_loop_is_initialized_every_time() =>
         AssertPrints("repeat (2) { int x = 0; x++; out x; }", "1", "1");
 }

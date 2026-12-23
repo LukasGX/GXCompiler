@@ -105,13 +105,13 @@ public class LexerTests
         Assert.Equal(source, token.Value);
     }
 
-    [Fact(Skip = "Compiler bug: the lexer never advances past a single '/' and loops until memory runs out.")]
+    [Fact]
     public void Division_operator()
     {
         Assert.Equal(TokenType.Divide, Single("/").TokenType);
     }
 
-    [Fact(Skip = "Compiler bug: the lexer skips two characters after a single '|', dropping the one that follows it.")]
+    [Fact]
     public void Pipe_without_surrounding_spaces()
     {
         Assert.Equal(
@@ -155,6 +155,7 @@ public class LexerTests
     [InlineData("\"// no comment\"", "// no comment")]
     [InlineData("\"a\\\"b\"", "a\\\"b")]
     [InlineData("\"a\\\\\"", "a\\\\")]
+    [InlineData("\"\\n\\t\"", "\\n\\t")]
     public void String_literals_keep_their_raw_text(string source, string expected)
     {
         Token token = Single(source);
@@ -185,6 +186,7 @@ public class LexerTests
     [InlineData("&", "Unknown character: &")]
     [InlineData("1.2.3", "Unknown character .")]
     [InlineData("\"open", "Unterminated string literal")]
+    [InlineData("\"a\\q\"", "Unknown escape sequence: \\q")]
     [InlineData("/// open", "Unterminated multi-line comment")]
     public void Invalid_source_is_rejected(string source, string message)
     {

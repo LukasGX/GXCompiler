@@ -21,6 +21,12 @@ public class ValidatorTests
     [InlineData("int x = 0; while (x < 3) { x++; break; }")]
     [InlineData("int x = 1; x += 1; x -= 1; x *= 1; x /= 1; x ^= 1; x--;")]
     [InlineData("if (true) { int x = 1; } if (true) { int x = 2; }")]
+    [InlineData("int x = 1; while (true) { switch (x) { case 1 { break; } default { continue; } } }")]
+    [InlineData("while (true) { repeat (2) {} break; }")]
+    [InlineData("bool b = true; switch (b) { case true {} }")]
+    [InlineData("dec d = 1.5; switch (d) { case 1 {} case 1.5 {} }")]
+    [InlineData("dec d = 1.5; d += 1; d /= 0.5; d ^= 0; d++; d--;")]
+    [InlineData("int x = 9223372036854775807; x = -9223372036854775808;")]
     public void Valid_code_has_no_errors(string body)
     {
         Assert.Empty(Gx.Validate(body));
@@ -49,6 +55,24 @@ public class ValidatorTests
     [InlineData("str s = \"a\"; s /= 1;", "Cannot divideassign on Str.")]
     [InlineData("str s = \"a\"; s ^= 1;", "Cannot powerassign on Str.")]
     [InlineData("int x = (1 + 2;", "Missing closing parenthesis.")]
+    [InlineData("int x = 1; x += 1.5;", "Cannot assign Dec to Int.")]
+    [InlineData("int x = 1; x -= 1.5;", "Cannot assign Dec to Int.")]
+    [InlineData("int x = 1; x *= 1.5;", "Cannot assign Dec to Int.")]
+    [InlineData("int x = 1; x /= 1.5;", "Cannot assign Dec to Int.")]
+    [InlineData("int x = 1; x ^= 1.5;", "Exponent must be Int, got Dec.")]
+    [InlineData("dec d = 1.5; d ^= 0.5;", "Exponent must be Int, got Dec.")]
+    [InlineData("int x = 1; x ^= -1;", "Exponent cannot be negative.")]
+    [InlineData("dec d = 1.5; d ^= -1;", "Exponent cannot be negative.")]
+    [InlineData("int x = 1; x /= 0;", "Cannot divide by zero.")]
+    [InlineData("dec d = 1.5; d /= 0.0;", "Cannot divide by zero.")]
+    [InlineData("int[] a = [1]; a++;", "Cannot increment Int[].")]
+    // Integer overflow
+    [InlineData("int x = 9223372036854775808;", "Integer overflow: 9223372036854775808 does not fit into Int.")]
+    [InlineData("out -9223372036854775809;", "Integer overflow: -9223372036854775809 does not fit into Int.")]
+    [InlineData("int x = 1; x += 9223372036854775808;", "Integer overflow: 9223372036854775808 does not fit into Int.")]
+    [InlineData("int x = 1; if (x < 9223372036854775808) {}", "Integer overflow: 9223372036854775808 does not fit into Int.")]
+    [InlineData("int[] a = [9223372036854775808];", "Integer overflow: 9223372036854775808 does not fit into Int.")]
+    [InlineData("repeat (9223372036854775808.5) {}", "Integer overflow: 9223372036854775808 does not fit into Int.")]
     // Arrays
     [InlineData("bool b = true; int[] a = [b];", "Bool cannot be inserted into Int[]")]
     [InlineData("int[] a = [1.5];", "Dec cannot be inserted into Int[]")]
@@ -67,6 +91,14 @@ public class ValidatorTests
     [InlineData("if (true) {} exit; else {}", "Orphaned else statement.")]
     [InlineData("case 1 {}", "Orphaned case statement.")]
     [InlineData("default {}", "Orphaned default statement.")]
+    [InlineData("int x = 1; switch (x) { case \"a\" {} }", "Case of type Str does not fit switch on Int.")]
+    [InlineData("int x = 1; switch (x) { case 1.5 {} }", "Case of type Dec does not fit switch on Int.")]
+    [InlineData("repeat (2) {} out i;", "Unknown identifier 'i'.")]
+    [InlineData("repeat (2) { repeat (2) {} }", "Variable i already exists.")]
+    [InlineData("int x = 1; iterate (x | y) {} out y;", "Unknown identifier 'y'.")]
+    [InlineData("if (true) { break; }", "Orphaned break statement.")]
+    [InlineData("int x = 1; switch (x) { case 1 { break; } }", "Orphaned break statement.")]
+    [InlineData("while (true) {} continue;", "Orphaned continue statement.")]
     [InlineData("break;", "Orphaned break statement.")]
     [InlineData("continue;", "Orphaned continue statement.")]
     [InlineData("int x = 1; switch (x) { exit; }", "GXCompiler.GXParser.ExitNode not allowed inside switch statements.")]
@@ -92,38 +124,38 @@ public class ValidatorTests
             Gx.Validate("int x = 1.5; break;"));
     }
 
-    [Fact(Skip = "Compiler bug: ValidateProgram never validates directives.")]
+    [Fact]
     public void Duplicate_namespace()
     {
         Assert.Contains("Namespace already defined.",
             Gx.ValidateProgram("#ns a\n#ns b\nentrypoint() {}"));
     }
 
-    [Fact(Skip = "Compiler bug: a missing operand crashes with ArgumentOutOfRangeException instead of being reported.")]
+    [Fact]
     public void Missing_operand()
     {
         Assert.Contains("Unexpected end of expression.", Gx.Validate("int x = 5 +;"));
     }
 
-    [Fact(Skip = "Compiler bug: break and continue are only accepted directly in a loop body, not in an if inside it.")]
+    [Fact]
     public void Break_and_continue_inside_if_inside_loop()
     {
         Assert.Empty(Gx.Validate("while (1 < 2) { if (true) { break; } else { continue; } }"));
     }
 
-    [Fact(Skip = "Compiler bug: the repeat output variable is declared outside the loop, so a second loop clashes.")]
+    [Fact]
     public void Consecutive_repeats_with_the_default_output()
     {
         Assert.Empty(Gx.Validate("repeat (2) {} repeat (2) {}"));
     }
 
-    [Fact(Skip = "Compiler bug: the iterate output variable is never declared.")]
+    [Fact]
     public void Iterate_output_is_usable_in_the_body()
     {
         Assert.Empty(Gx.Validate("int[] a = [1]; iterate (a | x) { out x; }"));
     }
 
-    [Theory(Skip = "Compiler bug: ++ and -- are not type-checked.")]
+    [Theory]
     [InlineData("str s = \"a\"; s++;")]
     [InlineData("bool b = true; b--;")]
     public void Increment_and_decrement_need_a_number(string body)

@@ -74,10 +74,10 @@ public partial class Parser
         BlockNode body = ParseBlock();
         Expect(TokenType.RightBrace);
 
-        ExpressionSequenceNode xsn = new();
-        xsn.Values.AddRange(conditionNodes);
-
-        return new WhileNode(xsn, body);
+        return new WhileNode(
+            Collapse(conditionNodes, null, typeof(BoolLiteralNode), typeof(IdentifierNode)),
+            body
+        );
     }
 
     private ContinueNode ParseContinueStmnt()
