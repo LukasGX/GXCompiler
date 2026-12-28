@@ -139,6 +139,141 @@ public class ProgramTests
         Assert.Equal(new RunResult("before\n", "Error: integer overflow\n", 1), result);
     }
 
+    // Compound expressions
+
+    [Theory]
+    [InlineData("1 + 2 * 3", "7")]
+    [InlineData("(1 + 2) * 3", "9")]
+    [InlineData("x - 2 - 3", "2")]
+    [InlineData("x - (2 - 3)", "8")]
+    [InlineData("100 / (x - 2) / (y + 1)", "6")]
+    [InlineData("2 ^ 3 ^ 2", "512")]
+    [InlineData("-2 ^ 2", "-4")]
+    [InlineData("-y ^ 2", "-4")]
+    [InlineData("(-2) ^ 2", "4")]
+    [InlineData("-(x + y) * -y", "18")]
+    [InlineData("x - -y", "9")]
+    [InlineData("(x + 1) * (y + 1) - (x - 1) * (y - 1)", "18")]
+    [InlineData("((x + y) * (x - y)) ^ (y * (y - 1))", "2025")]
+    [InlineData("-7 / y", "-3")]
+    [InlineData("x / -1", "-7")]
+    [InlineData("a[y - 1] + a[a[0] - 10] * a[0]", "120")]
+    public Task Int_expression(string expression, string expected) =>
+        AssertPrints("int x = 7; int y = 2; int[] a = [10, 20]; int r = 0;" +
+            $"r = {expression}; out r; out {expression}; int s = {expression}; out s;", expected, expected, expected);
+
+    [Theory]
+    [InlineData("1 / 2", "0.5")]
+    [InlineData("1 / 2 * 4", "2")]
+    [InlineData("x / y", "3.5")]
+    [InlineData("(x + 1.5) * (d - 0.5) / (y - 1)", "17")]
+    [InlineData("-d + x", "4.5")]
+    [InlineData("d - (d - (d - 1))", "1.5")]
+    [InlineData("d ^ y", "6.25")]
+    [InlineData("-d ^ (x - 5)", "-6.25")]
+    [InlineData("2 ^ (x / y)", "8")]
+    [InlineData("a[x / 4] / 8", "2.5")]
+    [InlineData("a[0] / a[1]", "0.5")]
+    public Task The_dec_target_decides(string expression, string expected) =>
+        AssertPrints("int x = 7; int y = 2; dec d = 2.5; int[] a = [10, 20];" +
+            $"dec r = {expression}; out r; r = 0; r += {expression}; out r; dec[] z = [0, {expression}]; out z[1];",
+            expected, expected, expected);
+
+    [Theory]
+    [InlineData("1 / 2 * 4", "0")]
+    [InlineData("7 / 2", "3")]
+    [InlineData("1 / 2.0", "0.5")]
+    [InlineData("1 / 2 + 0.5", "1")]
+    [InlineData("1 / 2 == 0.5", "true")]
+    [InlineData("1 / 2 == 0", "true")]
+    public Task Without_a_target_the_values_decide(string expression, string expected) =>
+        AssertPrints($"out {expression}; shout {expression};", expected, "[!] " + expected);
+
+    [Theory]
+    [InlineData("int x = 10; int y = 3; x += y * 2;", "16")]
+    [InlineData("int x = 10; int y = 3; x -= y - 1;", "8")]
+    [InlineData("int x = 10; int y = 3; x *= y + 1;", "40")]
+    [InlineData("int x = 10; int y = 3; x /= y - 1;", "5")]
+    [InlineData("int x = 10; int y = 3; x ^= y;", "1000")]
+    [InlineData("int x = 10; x += x;", "20")]
+    [InlineData("dec x = 1; int y = 3; x += y / 2;", "2.5")]
+    [InlineData("dec x = 1.5; int y = 3; x ^= y - 1;", "2.25")]
+    public Task Assignment_operators_take_expressions(string body, string expected) =>
+        AssertPrints($"{body} out x;", expected);
+
+    [Theory]
+    [InlineData("yes && no", false)]
+    [InlineData("yes && !no", true)]
+    [InlineData("no || yes", true)]
+    [InlineData("no || no", false)]
+    [InlineData("yes xor no", true)]
+    [InlineData("yes xor yes", false)]
+    [InlineData("yes xor yes || yes", true)]
+    [InlineData("yes || yes xor yes", false)]
+    [InlineData("yes || no && no", true)]
+    [InlineData("(yes || no) && no", false)]
+    [InlineData("!(yes && no)", true)]
+    [InlineData("!(no || yes)", false)]
+    [InlineData("!no == yes", true)]
+    [InlineData("!yes == no", true)]
+    [InlineData("!yes == yes", false)]
+    [InlineData("(!yes) == yes", false)]
+    [InlineData("(1 < two) == (two < 3)", true)]
+    [InlineData("two * 2 > 3 && two + 1 <= 3", true)]
+    [InlineData("two / 4 == half", true)]
+    [InlineData("two + half < 2.5", false)]
+    [InlineData("-two < 0 && words[two - 1] == \"b\"", true)]
+    [InlineData("words[0] == words[1]", false)]
+    [InlineData("words[0] != words[1] && (yes xor no) && !(two == 3)", true)]
+    public Task Logic(string expression, bool expected)
+    {
+        string text = expected ? "true" : "false";
+
+        return AssertPrints("bool yes = true; bool no = false; int two = 2; dec half = 0.5; str[] words = [\"a\", \"b\"]; bool r = false;" +
+            $"bool b = {expression}; out b; r = {expression}; out r; out {expression}; bool[] z = [{expression}]; out z[0];" +
+            $"if ({expression}) {{ out true; }} else {{ out false; }}" +
+            $"if (no) {{ out 1; }} else if ({expression}) {{ out true; }} else {{ out false; }}" +
+            $"bool ran = false; while (!ran && ({expression})) {{ ran = true; }} out ran;",
+            [.. Enumerable.Repeat(text, 7)]);
+    }
+
+    [Theory]
+    [InlineData("i < 2 && a[i] == 0", "false")]
+    [InlineData("i >= 2 || a[i] == 0", "true")]
+    [InlineData("!(i < 2 && 1 / (i - 2) == 0)", "true")]
+    public Task The_right_side_only_runs_if_needed(string expression, string expected) =>
+        AssertPrints($"int[] a = [1, 2]; int i = 2; out {expression};", expected);
+
+    [Fact]
+    public Task Repeat_count_is_calculated_once() =>
+        AssertPrints("int n = 1; repeat (n + 1) { n += 5; out i; } dec d = 1.5; repeat (d * 2 | k) { out k; }",
+            "0", "1", "0", "1", "2");
+
+    [Fact]
+    public Task Expressions_in_a_loop() =>
+        AssertPrints("int sum = 0; repeat (4) { int sq = (i + 1) ^ 2; if (sq / 2 * 2 == sq) { continue; } sum += sq; } out sum;", "10");
+
+    [Theory]
+    [InlineData("int x = 0; out 1 / x;", "division by zero")]
+    [InlineData("int x = 0; dec d = 1 / x;", "division by zero")]
+    [InlineData("dec d = 0; out 1.5 / -d;", "division by zero")]
+    [InlineData("dec d = 0; d /= d;", "division by zero")]
+    [InlineData("int x = 0; x /= x;", "division by zero")]
+    [InlineData("int x = 0; shout 1 / x;", "division by zero")]
+    [InlineData("int x = -1; out 2 ^ x;", "negative exponent")]
+    [InlineData("int x = -1; dec d = 2 ^ x;", "negative exponent")]
+    [InlineData("int x = -1; x ^= x;", "negative exponent")]
+    [InlineData("int x = 9223372036854775807; out x + 1 - 1;", "integer overflow")]
+    [InlineData("int x = -9223372036854775808; out -x;", "integer overflow")]
+    [InlineData("int x = -9223372036854775808; int y = -1; out x / y;", "integer overflow")]
+    [InlineData("int[] a = [1, 2]; int i = 1; out a[i + 1];", "index out of range")]
+    [InlineData("int[] a = [1, 2]; int i = 1; out a[-i];", "index out of range")]
+    public async Task Runtime_errors_in_expressions(string body, string error)
+    {
+        RunResult result = await Run($"out \"before\"; {body} out \"after\";");
+        Assert.Equal(new RunResult("before\n", $"Error: {error}\n", 1), result);
+    }
+
     // Arrays
 
     [Theory]

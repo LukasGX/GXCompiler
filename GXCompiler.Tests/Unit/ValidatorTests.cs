@@ -7,7 +7,11 @@ public class ValidatorTests
     [InlineData("int x = 5; out x;")]
     [InlineData("dec d = 5;")]
     [InlineData("int x = 1; dec d = x; d = x;")]
-    [InlineData("str s = \"a\" + \"b\";")]
+    [InlineData("int x = 1; dec d = x / 2 + 0.5; d = 2.5 ^ x;")]
+    [InlineData("int[] a = [1, 2]; dec d = 1.5 * a[a[0] - 1];")]
+    [InlineData("int x = 1; bool b = -x + 1 > 2.5 && !(\"a\" == \"b\");")]
+    [InlineData("int x = 1; int y = 2; x += y * 2; x /= y; x ^= y; dec d = 1; d += x;")]
+    [InlineData("int x = -9223372036854775808; x = - 9223372036854775808;")]
     [InlineData("int x = (1 + 2) * 3 ^ 2;")]
     [InlineData("bool b = true; b = !b && 1 < 2 || false xor b;")]
     [InlineData("int[] a = [1, 2]; int i = 0; out a[0]; out a[1]; out a[i];")]
@@ -45,7 +49,7 @@ public class ValidatorTests
     [InlineData("int x = 1.5;", "Cannot assign Dec to Int.")]
     [InlineData("bool b = true; int x = b;", "Cannot assign Bool to Int.")]
     [InlineData("int x = 1; x = \"a\";", "Cannot assign Str to Int.")]
-    [InlineData("int x = 1; str s = \"a\" + x;", "Operator + cannot be applied on elements of type Int and Str")]
+    [InlineData("int x = 1; str s = \"a\" + x;", "Operator + cannot be applied on elements of type Str and Int")]
     [InlineData("bool b = true; int x = 1; x = b * 2;", "Operator * cannot be applied on elements of type Bool and Int")]
     [InlineData("bool b = true; b = 1 && b;", "Operator and requires Bool, got Int and Bool")]
     [InlineData("bool b = true; b = !1;", "Operator not requires Bool, got Int")]
@@ -54,7 +58,25 @@ public class ValidatorTests
     [InlineData("str s = \"a\"; s *= 1;", "Cannot multiplyassign on Str.")]
     [InlineData("str s = \"a\"; s /= 1;", "Cannot divideassign on Str.")]
     [InlineData("str s = \"a\"; s ^= 1;", "Cannot powerassign on Str.")]
-    [InlineData("int x = (1 + 2;", "Missing closing parenthesis.")]
+    [InlineData("str s = \"a\" + \"b\";", "String concatenation is not supported yet.")]
+    [InlineData("str s = \"a\" - \"b\";", "Operator - cannot be applied on Str")]
+    [InlineData("bool b = \"a\" < \"b\";", "Operator < cannot be applied on Str")]
+    [InlineData("bool b = true < false;", "Operator < cannot be applied on Bool")]
+    [InlineData("int[] a = [1]; bool b = a == a;", "Operator == cannot be applied on Int[]")]
+    [InlineData("bool b = -true;", "Operator - cannot be applied on Bool")]
+    [InlineData("int x = 1; x = !x == 2;", "Cannot assign Bool to Int.")]
+    [InlineData("dec d = 1.5; int x = d * 2;", "Cannot assign Dec to Int.")]
+    [InlineData("int x = 5 / 2.0;", "Cannot assign Dec to Int.")]
+    [InlineData("int x = 1; dec d = 1.5; x += d;", "Cannot assign Dec to Int.")]
+    [InlineData("int x = 1; x += \"a\";", "Cannot assign Str to Int.")]
+    [InlineData("int x = 1 / 0;", "Cannot divide by zero.")]
+    [InlineData("dec d = 1.5 / (0.0);", "Cannot divide by zero.")]
+    [InlineData("dec d = 2 ^ 0.5;", "Exponent must be Int, got Dec.")]
+    [InlineData("dec e = 2; dec d = 2 ^ e;", "Exponent must be Int, got Dec.")]
+    [InlineData("dec d = 2 ^ -1;", "Exponent cannot be negative.")]
+    [InlineData("int[] a = [1]; dec d = 0; out a[d + 1];", "Array index must be Int, got Dec.")]
+    [InlineData("if (5) {}", "If condition must be Bool, got Int.")]
+    [InlineData("if (1 + 1) {}", "If condition must be Bool, got Int.")]
     [InlineData("int x = 1; x += 1.5;", "Cannot assign Dec to Int.")]
     [InlineData("int x = 1; x -= 1.5;", "Cannot assign Dec to Int.")]
     [InlineData("int x = 1; x *= 1.5;", "Cannot assign Dec to Int.")]
@@ -132,9 +154,9 @@ public class ValidatorTests
     }
 
     [Fact]
-    public void Missing_operand()
+    public void One_mistake_in_an_expression_is_reported_once()
     {
-        Assert.Contains("Unexpected end of expression.", Gx.Validate("int x = 5 +;"));
+        Assert.Equal(["Unknown identifier 'y'."], Gx.Validate("int x = (y + 1) * 2;"));
     }
 
     [Fact]

@@ -153,35 +153,8 @@ public class Validator
                 ValidatePowerAssign(powerAssign);
                 break;
 
-            case NumberNode number:
-                ValidateNumber(number);
-                break;
-
-            case BoolLiteralNode:
-                break;
-
-            case LiteralNode:
-                break;
-
-            case ArrayNode arn:
-                ValidateArray(arn);
-                break;
-
-            case BinaryExpressionNode:
-                break;
-
-            case ExpressionSequenceNode:
-                break;
-
-            case IdentifierNode identifier:
-                if (CurrentScope.Lookup(identifier.Name) is null)
-                    Errors.Add(new Exception($"Unknown identifier '{identifier.Name}'."));
-                string type = GetExpressionType(identifier);
-                identifier.Type = type;
-                break;
-
-            case ArrayAccessNode arrayAccess:
-                ValidateArrayAccess(arrayAccess);
+            case ExpressionNode expression:
+                CheckExpression(expression);
                 break;
 
             default:
@@ -261,9 +234,7 @@ public class Validator
 
         if (node.Value is not null)
         {
-            Validate(node.Value);
-
-            string valueType = GetExpressionType(node.Value);
+            string valueType = CheckExpression(node.Value);
 
             if (!IsAssignable(valueType, node.Type))
                 Errors.Add(new Exception(
@@ -309,9 +280,7 @@ public class Validator
 
     private void ValidateIf(IfNode node)
     {
-        Validate(node.Condition);
-
-        string conditionType = GetExpressionType(node.Condition);
+        string conditionType = CheckExpression(node.Condition);
 
         if (conditionType != "Bool")
             Errors.Add(new Exception(
@@ -323,9 +292,7 @@ public class Validator
 
     private void ValidateElseIf(ElseIfNode node)
     {
-        Validate(node.Condition);
-
-        string conditionType = GetExpressionType(node.Condition);
+        string conditionType = CheckExpression(node.Condition);
 
         if (conditionType != "Bool")
             Errors.Add(new Exception(
@@ -342,9 +309,7 @@ public class Validator
 
     private void ValidateSwitch(SwitchNode node)
     {
-        Validate(node.Identifier);
-
-        string identifierType = GetExpressionType(node.Identifier);
+        string identifierType = CheckExpression(node.Identifier);
 
         if (identifierType != "Str" &&
             identifierType != "Int" &&
@@ -361,9 +326,7 @@ public class Validator
 
     private void ValidateCase(CaseNode node)
     {
-        Validate(node.Expression);
-
-        string identifierType = GetExpressionType(node.Expression);
+        string identifierType = CheckExpression(node.Expression);
 
         if (identifierType != "Str" &&
             identifierType != "Int" &&
@@ -384,13 +347,11 @@ public class Validator
 
     private void ValidateRepeat(RepeatNode node)
     {
-        Validate(node.Count);
-
         // Only the whole part of a Dec count is used, and it must fit into Int.
         if (node.Count is NumberNode n && n.Value.ToString()!.Contains('.'))
             ValidateNumber(new NumberNode(n.Value.ToString()!.Split('.')[0]));
 
-        string countType = GetExpressionType(node.Count);
+        string countType = CheckExpression(node.Count);
 
         if (countType != "Int" &&
             countType != "Dec"
@@ -402,9 +363,7 @@ public class Validator
 
     private void ValidateIterate(IterateNode node)
     {
-        Validate(node.Array);
-
-        string arrType = GetExpressionType(node.Array);
+        string arrType = CheckExpression(node.Array);
 
         if (!arrType.EndsWith("[]"))
             Errors.Add(new Exception($"Cannot iterate over {arrType}"));
@@ -441,9 +400,7 @@ public class Validator
 
     private void ValidateWhile(WhileNode node)
     {
-        Validate(node.Condition);
-
-        string conditionType = GetExpressionType(node.Condition);
+        string conditionType = CheckExpression(node.Condition);
 
         if (conditionType != "Bool")
             Errors.Add(new Exception(
@@ -455,9 +412,7 @@ public class Validator
 
     private void ValidateIncrement(IncrementNode node)
     {
-        Validate(node.Identifier);
-
-        string type = GetExpressionType(node.Identifier);
+        string type = CheckExpression(node.Identifier);
 
         if (type != "Int" &&
             type != "Dec"
@@ -467,9 +422,7 @@ public class Validator
 
     private void ValidateDecrement(DecrementNode node)
     {
-        Validate(node.Identifier);
-
-        string type = GetExpressionType(node.Identifier);
+        string type = CheckExpression(node.Identifier);
 
         if (type != "Int" &&
             type != "Dec"
@@ -489,23 +442,20 @@ public class Validator
     }
 
     /// <summary>
-    /// The operand of +=, -=, *= and /= must fit the type of the target.
+    /// The value of +=, -=, *= and /= must fit the type of the target.
     /// </summary>
-    private void ValidateAssignOperand(string targetType, NumberNode operand)
+    private void ValidateAssignOperand(string targetType, ExpressionNode value)
     {
-        Validate(operand);
+        string type = CheckExpression(value);
 
-        if (targetType == "Int" && GetExpressionType(operand) == "Dec")
-            Errors.Add(new Exception("Cannot assign Dec to Int."));
+        if (IsNumeric(targetType) && !IsAssignable(type, targetType))
+            Errors.Add(new Exception($"Cannot assign {type} to {targetType}."));
     }
 
     private void ValidateAssign(AssignNode node)
     {
-        Validate(node.Identifier);
-        Validate(node.NewValue);
-
-        string otype = GetExpressionType(node.Identifier);
-        string ntype = GetExpressionType(node.NewValue);
+        string otype = CheckExpression(node.Identifier);
+        string ntype = CheckExpression(node.NewValue);
 
         if (otype.EndsWith("[]"))
             Errors.Add(new Exception($"Cannot assign to whole array '{node.Identifier.Name}'."));
@@ -515,89 +465,71 @@ public class Validator
 
     private void ValidatePlusAssign(PlusAssignNode node)
     {
-        Validate(node.Identifier);
-        
-        string type = GetExpressionType(node.Identifier);
+        string type = CheckExpression(node.Identifier);
 
         if (type != "Int" &&
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot plusassign on {type}."));
 
-        ValidateAssignOperand(type, node.Number);
+        ValidateAssignOperand(type, node.Value);
     }
 
     private void ValidateMinusAssign(MinusAssignNode node)
     {
-        Validate(node.Identifier);
-        
-        string type = GetExpressionType(node.Identifier);
+        string type = CheckExpression(node.Identifier);
         
         if (type != "Int" &&
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot minusassign on {type}."));
 
-        ValidateAssignOperand(type, node.Number);
+        ValidateAssignOperand(type, node.Value);
     }
 
     private void ValidateMultiplyAssign(MultiplyAssignNode node)
     {
-        Validate(node.Identifier);
-        
-        string type = GetExpressionType(node.Identifier);
+        string type = CheckExpression(node.Identifier);
         
         if (type != "Int" &&
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot multiplyassign on {type}."));
 
-        ValidateAssignOperand(type, node.Number);
+        ValidateAssignOperand(type, node.Value);
     }
 
     private void ValidateDivideAssign(DivideAssignNode node)
     {
-        Validate(node.Identifier);
-        
-        string type = GetExpressionType(node.Identifier);
+        string type = CheckExpression(node.Identifier);
         
         if (type != "Int" &&
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot divideassign on {type}."));
 
-        ValidateAssignOperand(type, node.Number);
+        ValidateAssignOperand(type, node.Value);
 
-        if (node.Number.Value.ToString()!.All(c => c is '-' or '0' or '.'))
-            Errors.Add(new Exception("Cannot divide by zero."));
+        CheckDivisor(node.Value);
     }
 
     private void ValidatePowerAssign(PowerAssignNode node)
     {
-        Validate(node.Identifier);
-        
-        string type = GetExpressionType(node.Identifier);
+        string type = CheckExpression(node.Identifier);
         
         if (type != "Int" &&
             type != "Dec"
         )
             Errors.Add(new Exception($"Cannot powerassign on {type}."));
 
-        Validate(node.Number);
-
-        if (GetExpressionType(node.Number) == "Dec")
-            Errors.Add(new Exception("Exponent must be Int, got Dec."));
-        else if (long.TryParse(node.Number.Value.ToString(), out long exponent) && exponent < 0)
-            Errors.Add(new Exception("Exponent cannot be negative."));
+        CheckExponent(node.Value);
     }
 
     private void ValidateArray(ArrayNode node)
     {
         foreach (ExpressionNode xpn in node.Elements)
         {
-            Validate(xpn);
-
-            string type = GetExpressionType(xpn);
+            string type = CheckExpression(xpn);
 
             if (!IsAssignable(type, node.Type[..^2]))
             {
@@ -609,341 +541,178 @@ public class Validator
     
     /// <summary>
     /// A value fits a target of the same type. Int also fits Dec (widening).
+    /// An empty type stands for an expression whose error is already reported, so it fits as well.
     /// </summary>
     private static bool IsAssignable(string from, string to)
     {
-        return from == to || (from == "Int" && to == "Dec");
+        return from == to || (from == "Int" && to == "Dec") || from == "" || to == "";
     }
 
-    private void ValidateArrayAccess(ArrayAccessNode node)
+    private static bool IsNumeric(string type)
     {
+        return type is "Int" or "Dec";
+    }
+
+    /// <summary>
+    /// Validates an expression, stores the types the code generator needs, and returns its type.
+    /// Returns an empty type if the type is unknown because of an error, which is then already reported.
+    /// </summary>
+    private string CheckExpression(ExpressionNode node)
+    {
+        switch (node)
+        {
+            case NumberNode number:
+                ValidateNumber(number);
+                return number.Value.ToString()!.Contains('.') ? "Dec" : "Int";
+
+            case BoolLiteralNode:
+                return "Bool";
+
+            case LiteralNode:
+                return "Str";
+
+            case ArrayNode array:
+                ValidateArray(array);
+                return array.Type; // e.g. Str[]
+
+            case IdentifierNode identifier:
+                identifier.Type = CurrentScope.Lookup(identifier.Name)?.Type;
+
+                if (identifier.Type is null)
+                    Errors.Add(new Exception($"Unknown identifier '{identifier.Name}'."));
+
+                return identifier.Type ?? "";
+
+            case ArrayAccessNode arrayAccess:
+                return CheckArrayAccess(arrayAccess);
+
+            case UnaryExpressionNode unary:
+                return unary.Type = CheckUnary(unary);
+
+            case BinaryExpressionNode binary:
+                return binary.Type = CheckBinary(binary);
+
+            default:
+                Errors.Add(new Exception($"Unexpected node {node.GetType()}"));
+                return "";
+        }
+    }
+
+    private string CheckArrayAccess(ArrayAccessNode node)
+    {
+        string indexType = CheckExpression(node.Access);
+
+        // A literal is named by its value, which is more helpful than its type.
+        if (indexType is not ("Int" or ""))
+            Errors.Add(new Exception(
+                $"Array index must be Int, got {(node.Access is NumberNode n ? n.Value : indexType)}."
+            ));
+
         Symbol? symbol = CurrentScope.Lookup(node.Array.Name);
 
         if (symbol is null)
         {
             Errors.Add(new Exception($"Unknown identifier '{node.Array.Name}'."));
-            return;
+            return "";
         }
 
         if (!symbol.Type.EndsWith("[]"))
         {
             Errors.Add(new Exception($"Identifier '{node.Array.Name}' is not an array."));
-            return;
+            return "";
         }
+
+        if (node.Access is NumberNode number &&
+            long.TryParse(number.Value.ToString(), out long index) &&
+            symbol.Length is int length && (index < 0 || index >= length))
+            Errors.Add(new Exception(
+                $"Index {index} is out of range for '{node.Array.Name}' with {length} elements."
+            ));
 
         node.Array.Type = symbol.Type;
-        node.Type = symbol.Type[..^2];
-
-        if (node.Access is IdentifierNode index)
-        {
-            Validate(index);
-
-            string indexType = GetExpressionType(index);
-
-            if (indexType != "Int")
-                Errors.Add(new Exception($"Array index must be Int, got {indexType}."));
-        }
-        else if (node.Access is NumberNode number)
-        {
-            string value = number.Value.ToString()!;
-
-            if (!long.TryParse(value, out long idx))
-                Errors.Add(new Exception($"Array index must be Int, got {value}."));
-            else if (symbol.Length is int length && (idx < 0 || idx >= length))
-                Errors.Add(new Exception(
-                    $"Index {idx} is out of range for '{node.Array.Name}' with {length} elements."
-                ));
-        }
-        else
-            Errors.Add(new Exception($"Unexpected array index {node.Access.GetType().Name}."));
+        return node.Type = symbol.Type[..^2];
     }
 
-    private string GetExpressionType(ExpressionNode node)
+    private string CheckUnary(UnaryExpressionNode node)
     {
-        if (node is NumberNode nn)
+        string type = CheckExpression(node.Operand);
+
+        if (node.Operator == "!")
         {
-            if (nn.Value is null)
-            {
-                Errors.Add(new Exception($"Invalid number: {nn.Value}"));
-                return "";
-            }
+            if (type is not ("Bool" or ""))
+                Errors.Add(new Exception($"Operator not requires Bool, got {type}"));
 
-            string val = nn.Value.ToString()!;
-
-            if (val.Contains('.'))
-                return "Dec";
-            else
-                return "Int";
-        }
-        else if (node is BoolLiteralNode)
             return "Bool";
-        else if (node is LiteralNode)
-            return "Str";
-        else if (node is ArrayNode arn)
-            return arn.Type; // e.g. Str[]
-        else if (node is IdentifierNode identifier)
-        {
-            Symbol? symbol = CurrentScope.Lookup(identifier.Name);
-
-            if (symbol is null)
-            {
-                Errors.Add(new Exception(
-                    $"Unknown identifier '{identifier.Name}'."
-                ));
-                return "";
-            }
-
-            identifier.Type = symbol.Type;
-            return symbol.Type;
         }
-        else if (node is ArrayAccessNode arrayAccess)
-        {
-            Symbol? arraySymbol = CurrentScope.Lookup(arrayAccess.Array.Name);
-            
-            if (arraySymbol is null)
-            {
-                Errors.Add(new Exception(
-                    $"Unknown identifier '{arrayAccess.Array.Name}'."
-                ));
-                return "";
-            }
 
-            if (!arraySymbol.Type.EndsWith("[]"))
-                return "";
-
-            string type = arraySymbol.Type[..^2];
-
-            arrayAccess.Type = type;
+        if (type == "" || IsNumeric(type))
             return type;
-        }
-        else if (node is BinaryExpressionNode bxn)
-        {
-            string type = "";
 
-            foreach (ExpressionNode xpn in bxn.Values)
-            {
-                string t = GetExpressionType(xpn);
-
-                if (type == "")
-                {
-                    type = t;
-                    continue;
-                }
-
-                if (t == type)
-                    continue;
-
-                if ((t == "Int" && type == "Dec") ||
-                    (t == "Dec" && type == "Int"))
-                {
-                    type = "Dec";
-                    continue;
-                }
-
-                Errors.Add(new Exception(
-                    $"Operator {bxn.Conjunctor} cannot be applied " +
-                    $"on elements of type {t} and {type}"
-                ));
-            }
-
-            string Fail(string msg)
-            {
-                Errors.Add(new Exception(msg));
-                return "";
-            }
-
-            return type switch
-            {
-                "Str" when bxn.Conjunctor == "+" => "Str",
-                "Str" => Fail(
-                    $"Operator {bxn.Conjunctor} cannot be applied on Str"
-                ),
-
-                "Int" or "Dec" when bxn.Conjunctor is "+" or "-" or "*" or "/" or "^" => type,
-
-                "Bool" => Fail(
-                    $"Operator {bxn.Conjunctor} cannot be applied on Bool"
-                ),
-
-                _ => Fail($"Unknown type {type}")
-            };
-        }
-        else if (node is ExpressionSequenceNode xsn)
-        {
-            return GetSequenceType(xsn);
-        }
-        else
-        {
-            Errors.Add(new Exception("Unknown expression type."));
-            return "";
-        }
+        Errors.Add(new Exception($"Operator {node.Operator} cannot be applied on {type}"));
+        return "";
     }
 
-    private string GetSequenceType(ExpressionSequenceNode node)
+    private string CheckBinary(BinaryExpressionNode node)
     {
-        List<ExpressionNode> v = node.Values;
-        int pos = 0;
+        string op = node.Operator;
+        string left = CheckExpression(node.Left);
 
-        bool IsNumeric(string t) => t is "Int" or "Dec";
-
-        string Widen(string a, string b, string op)
+        if (op == "^")
         {
-            if (a == b) return a;
-            if (IsNumeric(a) && IsNumeric(b)) return "Dec";
-            Errors.Add(new Exception($"Operator {op} cannot be applied on elements of type {a} and {b}"));
+            CheckExponent(node.Right);
+
+            if (left == "" || IsNumeric(left))
+                return left;
+
+            Errors.Add(new Exception($"Operator ^ cannot be applied on {left}"));
             return "";
         }
 
-        string ParseOr()
+        string right = CheckExpression(node.Right);
+
+        if (op is "&&" or "||" or "xor")
         {
-            string left = ParseAnd();
-            while (pos < v.Count && v[pos] is OrNode or XorNode)
-            {
-                string op = v[pos] is OrNode ? "or" : "xor";
-                pos++;
-                string right = ParseAnd();
-                if (left != "Bool" || right != "Bool")
-                    Errors.Add(new Exception($"Operator {op} requires Bool, got {left} and {right}"));
-                left = "Bool";
-            }
-            return left;
+            string name = op switch { "&&" => "and", "||" => "or", _ => op };
+
+            if (left is not ("Bool" or "") || right is not ("Bool" or ""))
+                Errors.Add(new Exception($"Operator {name} requires Bool, got {left} and {right}"));
+
+            return "Bool";
         }
 
-        string ParseAnd()
-        {
-            string left = ParseNot();
-            while (pos < v.Count && v[pos] is AndNode)
-            {
-                pos++;
-                string right = ParseNot();
-                if (left != "Bool" || right != "Bool")
-                    Errors.Add(new Exception($"Operator and requires Bool, got {left} and {right}"));
-            }
-            return left;
-        }
+        bool comparison = op is "==" or "!=" or "<" or "<=" or ">" or ">=";
 
-        string ParseNot()
-        {
-            if (pos < v.Count && v[pos] is NotNode)
-            {
-                pos++;
-                string t = ParseNot();
-                if (t != "Bool")
-                    Errors.Add(new Exception($"Operator not requires Bool, got {t}"));
-                return "Bool";
-            }
-            return ParseComparison();
-        }
+        if (op == "/")
+            CheckDivisor(node.Right);
 
-        string ParseComparison()
-        {
-            string left = ParseAdditive();
-            if (pos < v.Count && v[pos] is EqualNode or NotEqualNode or LowerNode
-                or LowerOrEqualNode or GreaterNode or GreaterOrEqualNode)
-            {
-                bool ordering = v[pos] is not (EqualNode or NotEqualNode);
-                string op = v[pos].GetType().Name;
-                pos++;
-                string right = ParseAdditive();
-                Widen(left, right, op);
-                if (ordering && !IsNumeric(left))
-                    Errors.Add(new Exception($"Operator {op} cannot be applied on {left}"));
-                return "Bool";
-            }
-            return left;
-        }
+        if (left == "" || right == "")
+            return comparison ? "Bool" : "";
 
-        string ParseAdditive()
-        {
-            string left = ParseMultiplicative();
-            while (pos < v.Count && v[pos] is PlusNode or MinusNode)
-            {
-                bool plus = v[pos] is PlusNode;
-                pos++;
-                string right = ParseMultiplicative();
-                string t = Widen(left, right, plus ? "+" : "-");
-                if (!(IsNumeric(t) || (plus && t == "Str")))
-                    Errors.Add(new Exception($"Operator {(plus ? "+" : "-")} cannot be applied on {t}"));
-                left = t;
-            }
-            return left;
-        }
+        if (left != right && !(IsNumeric(left) && IsNumeric(right)))
+            Errors.Add(new Exception($"Operator {op} cannot be applied on elements of type {left} and {right}"));
+        else if (op == "+" && left == "Str")
+            Errors.Add(new Exception("String concatenation is not supported yet."));
+        else if (!IsNumeric(left) && !((op is "==" or "!=") && (left is "Str" or "Bool")))
+            Errors.Add(new Exception($"Operator {op} cannot be applied on {left}"));
+        else if (!comparison)
+            return left == "Dec" ? left : right;
 
-        string ParseMultiplicative()
-        {
-            string left = ParsePower();
-            while (pos < v.Count && v[pos] is MultiplyNode or DivideNode)
-            {
-                string op = v[pos] is MultiplyNode ? "*" : "/";
-                pos++;
-                string right = ParsePower();
-                string t = Widen(left, right, op);
-                if (!IsNumeric(t))
-                    Errors.Add(new Exception($"Operator {op} cannot be applied on {t}"));
-                left = t;
-            }
-            return left;
-        }
+        return comparison ? "Bool" : "";
+    }
 
-        string ParsePower()
-        {
-            string left = ParseAtom();
-            if (pos < v.Count && v[pos] is PowerNode)
-            {
-                pos++;
-                string right = ParsePower(); // right-associative
-                string t = Widen(left, right, "^");
-                if (!IsNumeric(t))
-                    Errors.Add(new Exception($"Operator ^ cannot be applied on {t}"));
-                return t;
-            }
-            return left;
-        }
+    private void CheckDivisor(ExpressionNode divisor)
+    {
+        if (divisor is NumberNode n && n.Value.ToString()!.All(c => c is '-' or '0' or '.'))
+            Errors.Add(new Exception("Cannot divide by zero."));
+    }
 
-        string ParseAtom()
-        {
-            if (pos >= v.Count)
-            {
-                Errors.Add(new Exception("Unexpected end of expression."));
-                return "";
-            }
+    private void CheckExponent(ExpressionNode exponent)
+    {
+        string type = CheckExpression(exponent);
 
-            ExpressionNode n = v[pos];
-
-            if (n is LeftParenNode)
-            {
-                pos++;
-                string t = ParseOr();
-                if (pos >= v.Count || v[pos] is not RightParenNode)
-                    Errors.Add(new Exception("Missing closing parenthesis."));
-                pos++;
-                return t;
-            }
-
-            if (n is NumberNode or BoolLiteralNode or LiteralNode or IdentifierNode)
-            {
-                pos++;
-                if (n is NumberNode number)
-                    ValidateNumber(number);
-                return GetExpressionType(n);
-            }
-
-            if (n is ArrayAccessNode arrayAccess)
-            {
-                pos++;
-                ValidateArrayAccess(arrayAccess);
-                return GetExpressionType(arrayAccess);
-            }
-
-            Errors.Add(new Exception($"Unexpected token {n.GetType().Name} in expression."));
-            return "";
-        }
-
-        string result = ParseOr();
-
-        if (pos < v.Count)
-            Errors.Add(new Exception($"Unexpected token {v[pos].GetType().Name} in expression."));
-
-        return result;
+        if (type is not ("Int" or ""))
+            Errors.Add(new Exception($"Exponent must be Int, got {type}."));
+        else if (exponent is NumberNode n && long.TryParse(n.Value.ToString(), out long value) && value < 0)
+            Errors.Add(new Exception("Exponent cannot be negative."));
     }
 }

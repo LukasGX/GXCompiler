@@ -13,7 +13,7 @@ public partial class Parser
         Advance();
 
         Expect(TokenType.LeftParen);
-        ExpressionNode xpn = TokenToNode(Expect(TokenType.Number, TokenType.Identifier));
+        ExpressionNode xpn = ParseExpression();
 
         IdentifierNode? output = null;
 
@@ -67,7 +67,7 @@ public partial class Parser
         Advance();
 
         Expect(TokenType.LeftParen);
-        List<ExpressionNode> conditionNodes = GetCondition();
+        ExpressionNode condition = ParseCondition();
         Expect(TokenType.RightParen);
 
         Expect(TokenType.LeftBrace);
@@ -75,7 +75,7 @@ public partial class Parser
         Expect(TokenType.RightBrace);
 
         return new WhileNode(
-            Collapse(conditionNodes, null, typeof(BoolLiteralNode), typeof(IdentifierNode)),
+            condition,
             body
         );
     }

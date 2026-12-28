@@ -16,6 +16,12 @@ section .rodata
     overflow_error db "Error: integer overflow", 10
     overflow_error_len equ $ - overflow_error
 
+    division_error db "Error: division by zero", 10
+    division_error_len equ $ - division_error
+
+    exponent_error db "Error: negative exponent", 10
+    exponent_error_len equ $ - exponent_error
+
 section .text
 global PrintInt
 global PrintDec
@@ -24,6 +30,8 @@ global PrintPrefix
 global CompareStrings
 global PowInt
 global PowDec
+global DivInt
+global DivDec
 global IndexOutOfRange
 global IntegerOverflow
 
@@ -49,6 +57,55 @@ IntegerOverflow:
     mov rdi, 1
     syscall
 
+; Prints the division error to stderr and exits with code 1. Never returns.
+DivisionByZero:
+    mov rax, 1
+    mov rdi, 2
+    mov rsi, division_error
+    mov rdx, division_error_len
+    syscall
+    mov rax, 60
+    mov rdi, 1
+    syscall
+
+; Prints the exponent error to stderr and exits with code 1. Never returns.
+NegativeExponent:
+    mov rax, 1
+    mov rdi, 2
+    mov rsi, exponent_error
+    mov rdx, exponent_error_len
+    syscall
+    mov rax, 60
+    mov rdi, 1
+    syscall
+
+; rax = rax / rcx, truncated
+DivInt:
+    test rcx, rcx
+    jz DivisionByZero
+
+    ; idiv would crash on the only quotient that overflows
+    cmp rcx, -1
+    je .negate
+
+    cqo
+    idiv rcx
+    ret
+
+.negate:
+    neg rax
+    jo IntegerOverflow
+    ret
+
+; xmm0 = xmm0 / xmm1
+DivDec:
+    movq rax, xmm1
+    add rax, rax        ; drops the sign, so -0.0 counts as zero too
+    jz DivisionByZero
+
+    divsd xmm0, xmm1
+    ret
+
 PrintPrefix:
     mov rax, 1
 	mov rdi, 1
@@ -58,6 +115,9 @@ PrintPrefix:
     ret
 
 PowInt:
+    test rsi, rsi
+    js NegativeExponent
+
     mov rax, 1
     mov rcx, rdi
 
@@ -83,6 +143,9 @@ PowInt:
     ret
 
 PowDec:
+    test rdi, rdi
+    js NegativeExponent
+
     mov rcx, rdi
 
     ; Ergebnis = 1.0

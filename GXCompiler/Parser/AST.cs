@@ -328,73 +328,73 @@ public class AssignNode(IdentifierNode identifier, ExpressionNode newValue) : St
     }
 }
 
-public class PlusAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+public class PlusAssignNode(IdentifierNode identifier, ExpressionNode value) : StatementNode
 {
     public IdentifierNode Identifier = identifier;
-    public NumberNode Number = num;
+    public ExpressionNode Value = value;
 
     public override void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}PlusAssignNode");
 
         Identifier.Display(indent + (isLast ? "    " : "│   "), false);
-        Number.Display(indent + (isLast ? "    " : "│   "), true);
+        Value.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
 
-public class MinusAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+public class MinusAssignNode(IdentifierNode identifier, ExpressionNode value) : StatementNode
 {
     public IdentifierNode Identifier = identifier;
-    public NumberNode Number = num;
+    public ExpressionNode Value = value;
 
     public override void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}MinusAssignNode");
 
         Identifier.Display(indent + (isLast ? "    " : "│   "), false);
-        Number.Display(indent + (isLast ? "    " : "│   "), true);
+        Value.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
 
-public class MultiplyAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+public class MultiplyAssignNode(IdentifierNode identifier, ExpressionNode value) : StatementNode
 {
     public IdentifierNode Identifier = identifier;
-    public NumberNode Number = num;
+    public ExpressionNode Value = value;
 
     public override void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}MultiplyAssignNode");
 
         Identifier.Display(indent + (isLast ? "    " : "│   "), false);
-        Number.Display(indent + (isLast ? "    " : "│   "), true);
+        Value.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
 
-public class DivideAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+public class DivideAssignNode(IdentifierNode identifier, ExpressionNode value) : StatementNode
 {
     public IdentifierNode Identifier = identifier;
-    public NumberNode Number = num;
+    public ExpressionNode Value = value;
 
     public override void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}DivideAssignNode");
 
         Identifier.Display(indent + (isLast ? "    " : "│   "), false);
-        Number.Display(indent + (isLast ? "    " : "│   "), true);
+        Value.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
 
-public class PowerAssignNode(IdentifierNode identifier, NumberNode num) : StatementNode
+public class PowerAssignNode(IdentifierNode identifier, ExpressionNode value) : StatementNode
 {
     public IdentifierNode Identifier = identifier;
-    public NumberNode Number = num;
+    public ExpressionNode Value = value;
 
     public override void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}PowerAssignNode");
 
         Identifier.Display(indent + (isLast ? "    " : "│   "), false);
-        Number.Display(indent + (isLast ? "    " : "│   "), true);
+        Value.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
 
@@ -479,207 +479,32 @@ public class ArrayAccessNode(IdentifierNode arr, ExpressionNode access) : Expres
     }
 }
 
-public class LeftParenNode : ExpressionNode
+public class BinaryExpressionNode(string op, ExpressionNode left, ExpressionNode right) : ExpressionNode
 {
-    public readonly string Value = "(";
+    public string Operator = op;
+    public ExpressionNode Left = left;
+    public ExpressionNode Right = right;
+    public string? Type = null;
 
     public override void Display(string indent = "", bool isLast = true)
     {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}LeftParen");
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}BinaryExpressionNode: {Operator}");
+
+        Left.Display(indent + (isLast ? "    " : "│   "), false);
+        Right.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }
 
-public class RightParenNode : ExpressionNode
+public class UnaryExpressionNode(string op, ExpressionNode operand) : ExpressionNode
 {
-    public readonly string Value = ")";
+    public string Operator = op;
+    public ExpressionNode Operand = operand;
+    public string? Type = null;
 
     public override void Display(string indent = "", bool isLast = true)
     {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}RightParen");
-    }
-}
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}UnaryExpressionNode: {Operator}");
 
-public class PlusNode : ExpressionNode
-{
-    public readonly string Value = "+";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class MinusNode : ExpressionNode
-{
-    public readonly string Value = "-";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class MultiplyNode : ExpressionNode
-{
-    public readonly string Value = "*";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class DivideNode : ExpressionNode
-{
-    public readonly string Value = "/";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class PowerNode : ExpressionNode
-{
-    public readonly string Value = "^";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class NotNode : ExpressionNode
-{
-    public readonly string Value = "!";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class AndNode : ExpressionNode
-{
-    public readonly string Value = "&&";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class OrNode : ExpressionNode
-{
-    public readonly string Value = "||";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class XorNode : ExpressionNode
-{
-    public readonly string Value = "xor";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class EqualNode : ExpressionNode
-{
-    public readonly string Value = "==";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class NotEqualNode : ExpressionNode
-{
-    public readonly string Value = "!=";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class LowerNode : ExpressionNode
-{
-    public readonly string Value = "<";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class LowerOrEqualNode : ExpressionNode
-{
-    public readonly string Value = "<=";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class GreaterNode : ExpressionNode
-{
-    public readonly string Value = ">";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class GreaterOrEqualNode : ExpressionNode
-{
-    public readonly string Value = ">=";
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{Value}");
-    }
-}
-
-public class BinaryExpressionNode(string conjunctor) : ExpressionNode
-{
-    public List<ExpressionNode> Values = [];
-    public string Conjunctor = conjunctor;
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}BinaryExpressionNode: {Conjunctor}");
-
-        string childIndent = indent + (isLast ? "    " : "│   ");
-
-        for (int i = 0; i < Values.Count; i++)
-        {
-            Values[i].Display(childIndent, i == Values.Count - 1);
-        }
-    }
-}
-
-public class ExpressionSequenceNode : ExpressionNode
-{
-    public List<ExpressionNode> Values = [];
-
-    public override void Display(string indent = "", bool isLast = true)
-    {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}ExpressionSequenceNode");
-
-        string childIndent = indent + (isLast ? "    " : "│   ");
-
-        for (int i = 0; i < Values.Count; i++)
-        {
-            Values[i].Display(childIndent, i == Values.Count - 1);
-        }
+        Operand.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }

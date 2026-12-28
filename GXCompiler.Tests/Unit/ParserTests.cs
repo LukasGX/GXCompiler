@@ -10,8 +10,18 @@ public class ParserTests
     private static void AssertIdentifier(string expected, ExpressionNode? node) =>
         Assert.Equal(expected, Assert.IsType<IdentifierNode>(node).Name);
 
-    private static void AssertSequence(ExpressionNode node, params Type[] expected) =>
-        Assert.Equal(expected, Assert.IsType<ExpressionSequenceNode>(node).Values.Select(v => v.GetType()));
+    /// <summary>Writes an expression with parentheses around every operation, to show its structure.</summary>
+    private static string Show(ExpressionNode? node) => node switch
+    {
+        BinaryExpressionNode b => $"({Show(b.Left)} {b.Operator} {Show(b.Right)})",
+        UnaryExpressionNode u => $"({u.Operator}{Show(u.Operand)})",
+        NumberNode n => n.Value.ToString()!,
+        IdentifierNode i => i.Name,
+        LiteralNode l => $"\"{l.Value}\"",
+        BoolLiteralNode b => b.Value ? "true" : "false",
+        ArrayAccessNode x => $"{x.Array.Name}[{Show(x.Access)}]",
+        _ => throw new Exception($"Unexpected {node?.GetType().Name}.")
+    };
 
     [Fact]
     public void Empty_entrypoint()
@@ -47,8 +57,8 @@ public class ParserTests
     [InlineData("int x = y;", "Int", "x", typeof(IdentifierNode))]
     [InlineData("int x = a[0];", "Int", "x", typeof(ArrayAccessNode))]
     [InlineData("str s = \"a\" + t;", "Str", "s", typeof(BinaryExpressionNode))]
-    [InlineData("int x = (1 + 2) * 3;", "Int", "x", typeof(ExpressionSequenceNode))]
-    [InlineData("bool b = !c;", "Bool", "b", typeof(ExpressionSequenceNode))]
+    [InlineData("int x = (1 + 2) * 3;", "Int", "x", typeof(BinaryExpressionNode))]
+    [InlineData("bool b = !c;", "Bool", "b", typeof(UnaryExpressionNode))]
     [InlineData("str[] a = [\"x\", s];", "Str[]", "a", typeof(ArrayNode))]
     [InlineData("int[] a = [1, 2];", "Int[]", "a", typeof(ArrayNode))]
     [InlineData("dec[] a = [1.5];", "Dec[]", "a", typeof(ArrayNode))]
@@ -61,13 +71,56 @@ public class ParserTests
         Assert.IsType(value, node.Value);
     }
 
-    [Fact]
-    public void Expression_sequences_keep_source_order()
+    [Theory]
+    [InlineData("1 + 2 * 3", "(1 + (2 * 3))")]
+    [InlineData("(1 + 2) * 3", "((1 + 2) * 3)")]
+    [InlineData("1 - 2 - 3", "((1 - 2) - 3)")]
+    [InlineData("8 / 4 * 2", "((8 / 4) * 2)")]
+    [InlineData("2 * 3 ^ 2", "(2 * (3 ^ 2))")]
+    [InlineData("2 ^ 3 ^ 2", "(2 ^ (3 ^ 2))")]
+    [InlineData("a -1", "(a - 1)")]
+    // Unary minus
+    [InlineData("-2", "-2")]
+    [InlineData("- 2", "-2")]
+    [InlineData("-2 ^ 2", "(-(2 ^ 2))")]
+    [InlineData("-x ^ 2", "(-(x ^ 2))")]
+    [InlineData("(-2) ^ 2", "(-2 ^ 2)")]
+    [InlineData("2 ^ -x", "(2 ^ (-x))")]
+    [InlineData("2 ^ -1", "(2 ^ -1)")]
+    [InlineData("5 - -2 ^ 2", "(5 - (-(2 ^ 2)))")]
+    [InlineData("-x * y", "((-x) * y)")]
+    [InlineData("-(a + b)", "(-(a + b))")]
+    [InlineData("--2", "(--2)")]
+    // Comparisons and logic
+    [InlineData("a + 1 > b * 2", "((a + 1) > (b * 2))")]
+    [InlineData("!a == b", "(!(a == b))")]
+    [InlineData("(!a) == b", "((!a) == b)")]
+    [InlineData("!a && b", "((!a) && b)")]
+    [InlineData("!!a", "(!(!a))")]
+    [InlineData("a || b && c", "(a || (b && c))")]
+    [InlineData("a || b xor c", "((a || b) xor c)")]
+    [InlineData("a xor b || c", "((a xor b) || c)")]
+    [InlineData("a < 1 && b >= 2", "((a < 1) && (b >= 2))")]
+    [InlineData("a[i + 1] * 2", "(a[(i + 1)] * 2)")]
+    [InlineData("a[b[0]]", "a[b[0]]")]
+    public void Expression_structure(string source, string expected)
     {
-        VariableDeclarationNode node = Gx.ParseStatement<VariableDeclarationNode>("int x = (1 + y) ^ 2;");
-        AssertSequence(node.Value,
-            typeof(LeftParenNode), typeof(NumberNode), typeof(PlusNode), typeof(IdentifierNode),
-            typeof(RightParenNode), typeof(PowerNode), typeof(NumberNode));
+        Assert.Equal(expected, Show(Gx.ParseStatement<AssignNode>($"x = {source};").NewValue));
+    }
+
+    [Theory]
+    [InlineData("out {0};")]
+    [InlineData("shout {0};")]
+    [InlineData("x += {0};")]
+    [InlineData("int x = {0};")]
+    [InlineData("int[] x = [1, {0}];")]
+    [InlineData("out x[{0}];")]
+    [InlineData("repeat ({0} | n) {{}}")]
+    [InlineData("if ({0}) {{}}")]
+    [InlineData("while ({0}) {{}}")]
+    public void Expressions_are_allowed_everywhere(string statement)
+    {
+        Assert.Single(Gx.ParseBody(string.Format(statement, "(a + 1) * -b")));
     }
 
     [Fact]
@@ -133,7 +186,7 @@ public class ParserTests
 
         PlusAssignNode plus = Gx.ParseStatement<PlusAssignNode>("y += 2.5;");
         Assert.Equal("y", plus.Identifier.Name);
-        AssertNumber("2.5", plus.Number);
+        AssertNumber("2.5", plus.Value);
     }
 
     [Fact]
@@ -148,8 +201,7 @@ public class ParserTests
                 AssertIdentifier("a", node.Condition);
                 Assert.IsType<ExitNode>(Assert.Single(node.Body.Statements));
             },
-            s => AssertSequence(Assert.IsType<ElseIfNode>(s).Condition,
-                typeof(IdentifierNode), typeof(LowerNode), typeof(NumberNode)),
+            s => Assert.Equal("(x < 5)", Show(Assert.IsType<ElseIfNode>(s).Condition)),
             s => Assert.Single(Assert.IsType<ElseNode>(s).Body.Statements));
     }
 
@@ -189,7 +241,7 @@ public class ParserTests
     public void While_condition_and_body()
     {
         WhileNode node = Gx.ParseStatement<WhileNode>("while (x != 3) { x++; }");
-        AssertSequence(node.Condition, typeof(IdentifierNode), typeof(NotEqualNode), typeof(NumberNode));
+        Assert.Equal("(x != 3)", Show(node.Condition));
         Assert.Single(node.Body.Statements);
     }
 
@@ -217,15 +269,20 @@ public class ParserTests
     [InlineData("5;", "Unexpected token: Number")]
     [InlineData("x;", "Unexpected token: Semicolon")]
     [InlineData("int x = ;", "Expression cannot be empty")]
-    [InlineData("int x = +;", "Broken expression")]
+    [InlineData("int x = +;", "Unexpected token: Plus")]
     [InlineData("str s = ;", "Expression cannot be empty")]
-    [InlineData("str s = \"a\" +;", "Expected Semicolon, got Plus")]
+    [InlineData("str s = \"a\" +;", "Unexpected token: Semicolon")]
     [InlineData("x = ;", "Assign value cannot be empty")]
     [InlineData("int[] a = [1,];", "Expected RightBracket, got Comma")]
     [InlineData("int[] a = [1 2];", "Expected Comma, got Number")]
-    [InlineData("out a[];", "Expected Number or Identifier, got RightBracket")]
+    [InlineData("out a[];", "Array index cannot be empty")]
     [InlineData("if () {}", "Condition cannot be empty")]
-    [InlineData("if (5) {}", "Broken condition")]
+    [InlineData("int x = (1 + 2;", "Expected RightParen, got Semicolon")]
+    [InlineData("int x = 1 + 2);", "Expected Semicolon, got RightParen")]
+    [InlineData("int x = 1 2;", "Expected Semicolon, got Number")]
+    [InlineData("int x = 5 +;", "Unexpected token: Semicolon")]
+    [InlineData("bool b = 1 < 2 < 3;", "Expected Semicolon, got Lower")]
+    [InlineData("bool b = a === c;", "Expected Semicolon, got StrictEqual")]
     [InlineData("while () {}", "Condition cannot be empty")]
     [InlineData("switch (5) {}", "Expected Identifier, got Number")]
     public void Invalid_statements_are_rejected(string body, string message)

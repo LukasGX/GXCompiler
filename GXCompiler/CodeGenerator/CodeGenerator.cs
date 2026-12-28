@@ -47,6 +47,8 @@ public partial class CodeGenerator
         extern CompareStrings
         extern PowInt
         extern PowDec
+        extern DivInt
+        extern DivDec
         extern IndexOutOfRange
         extern IntegerOverflow
 
@@ -130,36 +132,36 @@ public partial class CodeGenerator
                 GenerateBreak();
                 break;
 
-            case IncrementNode increment:
-                GenerateIncrement(increment);
+            case IncrementNode n:
+                GenerateOperatorAssign(n.Identifier, "+", new NumberNode("1"));
                 break;
 
-            case DecrementNode decrement:
-                GenerateDecrement(decrement);
+            case DecrementNode n:
+                GenerateOperatorAssign(n.Identifier, "-", new NumberNode("1"));
                 break;
 
             case AssignNode assign:
-                GenerateAssign(assign);
+                StoreInVariable(assign.Identifier.Name, assign.Identifier.Type!, assign.NewValue);
                 break;
 
-            case PlusAssignNode plusAssign:
-                GeneratePlusAssign(plusAssign);
+            case PlusAssignNode n:
+                GenerateOperatorAssign(n.Identifier, "+", n.Value);
                 break;
 
-            case MinusAssignNode minusAssign:
-                GenerateMinusAssign(minusAssign);
+            case MinusAssignNode n:
+                GenerateOperatorAssign(n.Identifier, "-", n.Value);
                 break;
 
-            case MultiplyAssignNode multiplyAssign:
-                GenerateMultiplyAssign(multiplyAssign);
+            case MultiplyAssignNode n:
+                GenerateOperatorAssign(n.Identifier, "*", n.Value);
                 break;
 
-            case DivideAssignNode divideAssign:
-                GenerateDivideAssign(divideAssign);
+            case DivideAssignNode n:
+                GenerateOperatorAssign(n.Identifier, "/", n.Value);
                 break;
 
-            case PowerAssignNode powerAssign:
-                GeneratePowerAssign(powerAssign);
+            case PowerAssignNode n:
+                GenerateOperatorAssign(n.Identifier, "^", n.Value);
                 break;
 
             default:
@@ -258,7 +260,7 @@ public partial class CodeGenerator
         {
             // Initial data is only set once, so store the value on every pass.
             EmitStorage(node.Name, node.Type);
-            GenerateAssign(new AssignNode(new IdentifierNode(node.Name) { Type = node.Type }, node.Value));
+            StoreInVariable(node.Name, node.Type, node.Value);
         }
         else if (node.Value is LiteralNode l)
         {
@@ -284,20 +286,16 @@ public partial class CodeGenerator
             else
                 EmitData($"{node.Name} db 0");
         }
-        else if (node.Value is IdentifierNode or ArrayAccessNode)
-        {
-            // Not a constant: reserve zeroed storage, store the value at runtime.
-            EmitStorage(node.Name, node.Type);
-            StoreValue(AsIdentifier(node.Value), node.Type, $"[rel {node.Name}]", $"[rel len_{node.Name}]", false);
-        }
         else if (node.Value is ArrayNode a)
         {
             GenerateArrayDeclaration(node.Name, a);
         }
         else
-            throw new NotImplementedException(
-                $"Declaring {node.Type} '{node.Name}' with a {node.Value.GetType().Name} is not supported yet."
-            );
+        {
+            // Not a constant: reserve zeroed storage, store the value at runtime.
+            EmitStorage(node.Name, node.Type);
+            StoreInVariable(node.Name, node.Type, node.Value);
+        }
     }
 
     private void GenerateArrayDeclaration(string name, ArrayNode a)
@@ -338,17 +336,13 @@ public partial class CodeGenerator
                 slots.Add(bl.Value ? "1" : "0");
                 lens.Add("0");
             }
-            else if (e is IdentifierNode or ArrayAccessNode)
+            else
             {
                 // Not a constant: placeholder now, stored at runtime below.
                 slots.Add("0");
                 lens.Add("0");
                 runtime.Add((k, e));
             }
-            else
-                throw new NotImplementedException(
-                    $"Array element {e.GetType().Name} is not supported yet."
-                );
         }
 
         EmitData($"cnt_{name} equ {a.Elements.Length}");
@@ -365,7 +359,7 @@ public partial class CodeGenerator
         }
 
         foreach ((int k, ExpressionNode e) in runtime)
-            StoreValue(AsIdentifier(e), elementType, $"[rel {name} + {k * 8}]", $"[rel len_{name} + {k * 8}]", true);
+            StoreValue(e, elementType, $"[rel {name} + {k * 8}]", $"[rel len_{name} + {k * 8}]", true);
     }
 
     /// <summary>
@@ -385,7 +379,7 @@ public partial class CodeGenerator
     /// <summary>
     /// Copies the element of an array access into a hidden temporary variable
     /// and returns it, so variable-based code paths can use it.
-    /// A variable index is bounds-checked at runtime.
+    /// An index that is not a literal is bounds-checked at runtime.
     /// </summary>
     private IdentifierNode LoadElement(ArrayAccessNode x)
     {
@@ -398,13 +392,12 @@ public partial class CodeGenerator
 
         if (x.Access is NumberNode n)
             EmitCode($"mov rcx, {n.Value}");
-        else if (x.Access is IdentifierNode i)
+        else
         {
-            EmitCode($"mov rcx, [rel {i.Name}]");
+            EmitInt(x.Access, "rcx");
             EmitCode($"cmp rcx, cnt_{x.Array.Name}");
             EmitCode($"jae IndexOutOfRange"); // unsigned: also catches negative
         }
-        else throw new Exception($"Unexpected array index {x.Access.GetType().Name}.");
 
         EmitCode($"lea rbx, [rel {x.Array.Name}]");
         EmitCode($"mov rax, [rbx + rcx*8]");
@@ -420,127 +413,90 @@ public partial class CodeGenerator
         return new IdentifierNode(tmp) { Type = type };
     }
 
-    private IdentifierNode AsIdentifier(ExpressionNode node)
-    {
-        return node switch
-        {
-            IdentifierNode i => i,
-            ArrayAccessNode x => LoadElement(x),
-            _ => throw new Exception($"{node.GetType().Name} is not a variable or array access.")
-        };
-    }
-
     /// <summary>
-    /// Stores the value of a variable into target (a memory operand).
+    /// Calculates a value in targetType and stores it into target (a memory operand).
     /// lenTarget receives the length for Str. arraySlot: target is an 8-byte array element.
     /// </summary>
-    private void StoreValue(IdentifierNode src, string targetType, string target, string lenTarget, bool arraySlot)
+    private void StoreValue(ExpressionNode value, string targetType, string target, string lenTarget, bool arraySlot)
     {
-        if (targetType == "Str")
+        switch (targetType)
         {
-            EmitCode($"mov rax, [rel {src.Name}]");
-            EmitCode($"mov {target}, rax");
-            EmitCode($"mov rax, [rel len_{src.Name}]");
-            EmitCode($"mov {lenTarget}, rax");
+            case "Str":
+                EmitStr(value, "rax", "rdx");
+                EmitCode($"mov {target}, rax");
+                EmitCode($"mov {lenTarget}, rdx");
+                break;
+
+            case "Bool":
+                EmitBool(value);
+                EmitCode($"mov {target}, {(arraySlot ? "rax" : "al")}");
+                break;
+
+            case "Dec":
+                EmitDec(value);
+                EmitCode($"movsd {target}, xmm0");
+                break;
+
+            case "Int":
+                EmitInt(value);
+                EmitCode($"mov {target}, rax");
+                break;
+
+            default:
+                throw new Exception($"Cannot store a value in {targetType}.");
         }
-        else if (targetType == "Bool")
-        {
-            EmitCode($"movzx eax, byte [rel {src.Name}]");
-            EmitCode(arraySlot ? $"mov {target}, rax" : $"mov {target}, al");
-        }
-        else if (targetType == "Dec" && src.Type == "Int")
-        {
-            EmitCode($"cvtsi2sd xmm0, qword [rel {src.Name}]");
-            EmitCode($"movsd {target}, xmm0");
-        }
-        else
-        {
-            EmitCode($"mov rax, [rel {src.Name}]");
-            EmitCode($"mov {target}, rax");
-        }
+    }
+
+    private void StoreInVariable(string name, string type, ExpressionNode value)
+    {
+        StoreValue(value, type, $"[rel {name}]", $"[rel len_{name}]", false);
     }
 
     private void GenerateOut(OutNode node)
     {
-        if (node.Value is ArrayAccessNode element)
-            node = new OutNode { Value = LoadElement(element) };
+        ExpressionNode value = node.Value!;
 
-        if (node.Value is IdentifierNode i)
+        switch (TypeOf(value))
         {
-            if (i.Type == "Str")
-            {
+            case "Str":
+                EmitStr(value, "rsi", "rdx");
                 EmitCode($"mov rax, 1");
                 EmitCode($"mov rdi, 1");
-                EmitCode($"mov qword rsi, [rel {i.Name}]");
-                EmitCode($"mov qword rdx, [rel len_{i.Name}]");
                 EmitCode($"syscall");
-            }
-            else if (i.Type == "Int")
-            {
-                EmitCode($"mov rdi, [rel {i.Name}]");
-                EmitCode("call PrintInt");
-            }
-            else if (i.Type == "Dec")
-            {
-                EmitCode($"movsd xmm0, [rel {i.Name}]");
+                break;
+
+            case "Int":
+                EmitInt(value, "rdi");
+                EmitCode($"call PrintInt");
+                break;
+
+            case "Dec":
+                EmitDec(value);
                 EmitCode($"call PrintDec");
-            }
-            else if (i.Type == "Bool")
-            {
-                EmitCode($"movzx rdi, byte [rel {i.Name}]");
+                break;
+
+            case "Bool":
+                EmitBool(value, "rdi");
                 EmitCode($"call PrintBool");
-            }
-        }
-        else if (node.Value is LiteralNode l)
-        {
-            EmitRoData($"lit_{++LastId} db {Quote(l.Value)}, 10");
-            EmitRoData($"len_lit_{LastId} equ $ - lit_{LastId}");
-
-            EmitCode($"mov rax, 1");
-            EmitCode($"mov rdi, 1");
-            EmitCode($"mov rsi, lit_{LastId}");
-            EmitCode($"mov rdx, len_lit_{LastId}");
-            EmitCode($"syscall");
-        }
-        else if (node.Value is NumberNode n)
-        {
-            string value = n.Value.ToString()!;
-
-            EmitRoData($"num_{++LastId} dq {value}");
-
-            if (value.Contains('.'))
-            {
-                EmitCode($"movsd xmm0, [rel num_{LastId}]");
-                EmitCode($"call PrintDec");
-            }
-            else
-            {
-                EmitCode($"mov rdi, [rel num_{LastId}]");
-                EmitCode("call PrintInt");
-            }
-        }
-        else if (node.Value is BoolLiteralNode b)
-        {
-            if (b.Value)
-                EmitRoData($"bool_{++LastId} db 1");
-            else
-                EmitRoData($"bool_{++LastId} db 0");
-            
-            EmitCode($"movzx rdi, byte [rel bool_{LastId}]");
-            EmitCode($"call PrintBool");
+                break;
         }
     }
-    
+
     private void GenerateShout(ShoutNode node)
     {
-        EmitCode($"call PrintPrefix");
+        ExpressionNode value = node.Value!;
 
-        OutNode outn = new()
+        if (value is ArrayAccessNode or BinaryExpressionNode or UnaryExpressionNode)
         {
-            Value = node.Value
-        };
+            // Calculate first, so that a runtime error does not leave a lone prefix behind.
+            IdentifierNode tmp = new($"tmp_{++LastId}") { Type = TypeOf(value) };
+            EmitStorage(tmp.Name, tmp.Type);
+            StoreInVariable(tmp.Name, tmp.Type, value);
+            value = tmp;
+        }
 
-        GenerateOut(outn);
+        EmitCode($"call PrintPrefix");
+        GenerateOut(new OutNode { Value = value });
     }
 
     private void GenerateExit()
@@ -628,7 +584,7 @@ public partial class CodeGenerator
         if (!first) Pop(ActiveSection);
 
         string label = $".cs_{++LastId}_o";
-        ExpressionSequenceNode condition = new() { Values = [cmp, new EqualNode(), node.Expression] };
+        BinaryExpressionNode condition = new("==", cmp, node.Expression) { Type = "Bool" };
 
         EmitJump(condition, true, label);
         EmitBranchBody(label, node.Body, continueat);
@@ -673,13 +629,15 @@ public partial class CodeGenerator
         }
         else
         {
-            IdentifierNode count = AsIdentifier(node.Count);
             EmitData($"rp_c_{repeatNum} dq 0");
 
-            if (count.Type == "Dec")
-                EmitCode($"cvttsd2si rax, qword [rel {count.Name}]");
+            if (TypeOf(node.Count) == "Dec")
+            {
+                EmitDec(node.Count);
+                EmitCode($"cvttsd2si rax, xmm0");
+            }
             else
-                EmitCode($"mov rax, [rel {count.Name}]");
+                EmitInt(node.Count);
 
             EmitCode($"mov [rel rp_c_{repeatNum}], rax");
         }
@@ -748,206 +706,11 @@ public partial class CodeGenerator
         EmitCode($"jmp {LpcId}");
     }
 
-    private void GenerateIncrement(IncrementNode node)
+    /// <summary>
+    /// Generates "x op= value" as "x = x op (value)", calculated in the type of x.
+    /// </summary>
+    private void GenerateOperatorAssign(IdentifierNode target, string op, ExpressionNode value)
     {
-        GeneratePlusAssign(new PlusAssignNode(node.Identifier, new NumberNode("1")));
-    }
-
-    private void GenerateDecrement(DecrementNode node)
-    {
-        GenerateMinusAssign(new MinusAssignNode(node.Identifier, new NumberNode("1")));
-    }
-
-    private void GenerateAssign(AssignNode node)
-    {
-        string name = node.Identifier.Name;
-        string targetType = node.Identifier.Type!;
-
-        if (node.NewValue is LiteralNode l)
-        {
-            EmitRoData($"tl_{++LastId} db {Quote(l.Value)}, 10");
-            EmitRoData($"len_tl_{LastId} equ $ - tl_{LastId}");
-
-            EmitCode($"mov qword [rel {name}], tl_{LastId}");
-            EmitCode($"mov qword [rel len_{name}], len_tl_{LastId}");
-        }
-        else if (node.NewValue is NumberNode n)
-        {
-            string value = n.Value.ToString()!;
-
-            if (value.Contains('.') || targetType == "Dec")
-            {
-                if (!value.Contains('.'))
-                    value += ".0";
-
-                EmitRoData($"td_{++LastId} dq {value}");
-
-                EmitCode($"movsd xmm0, [rel td_{LastId}]");
-                EmitCode($"movsd [rel {name}], xmm0");
-            }
-            else
-            {
-                EmitCode($"mov rax, {value}");
-                EmitCode($"mov [rel {name}], rax");
-            }
-        }
-        else if (node.NewValue is BoolLiteralNode b)
-        {
-            if (b.Value)
-                EmitCode($"mov byte [rel {name}], 1");
-            else
-                EmitCode($"mov byte [rel {name}], 0");
-        }
-        else if (node.NewValue is IdentifierNode or ArrayAccessNode)
-        {
-            StoreValue(AsIdentifier(node.NewValue), targetType, $"[rel {name}]", $"[rel len_{name}]", false);
-        }
-        else
-            throw new NotImplementedException(
-                $"Assigning a {node.NewValue.GetType().Name} to '{name}' is not supported yet."
-            );
-    }
-
-    private void GeneratePlusAssign(PlusAssignNode node)
-    {
-        string val = node.Number.Value.ToString()!;
-
-        if (node.Identifier.Type == "Int")
-        {
-            if (val.Contains('.'))
-                throw new Exception($"Cannot assign Dec to Int.");
-
-            EmitCode($"mov rax, {val}");
-            EmitCode($"add [rel {node.Identifier.Name}], rax");
-            EmitCode($"jo IntegerOverflow");
-        }
-        else
-        {
-            if (!val.Contains('.'))
-                val += ".0";
-            
-            EmitRoData($"td_{++LastId} dq {val}");
-            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
-            EmitCode($"addsd xmm0, [rel td_{LastId}]");
-            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
-        }
-    }
-
-    private void GenerateMinusAssign(MinusAssignNode node)
-    {
-        string val = node.Number.Value.ToString()!;
-
-        if (node.Identifier.Type == "Int")
-        {
-            if (val.Contains('.'))
-                throw new Exception($"Cannot assign Dec to Int.");
-
-            EmitCode($"mov rax, {val}");
-            EmitCode($"sub [rel {node.Identifier.Name}], rax");
-            EmitCode($"jo IntegerOverflow");
-        }
-        else
-        {
-            if (!val.Contains('.'))
-                val += ".0";
-            
-            EmitRoData($"td_{++LastId} dq {val}");
-            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
-            EmitCode($"subsd xmm0, [rel td_{LastId}]");
-            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
-        }
-    }
-
-    private void GenerateMultiplyAssign(MultiplyAssignNode node)
-    {
-        string val = node.Number.Value.ToString()!;
-
-        if (node.Identifier.Type == "Int")
-        {
-            if (val.Contains('.'))
-                throw new Exception($"Cannot assign Dec to Int.");
-
-            EmitCode($"mov rax, [rel {node.Identifier.Name}]");
-            EmitCode($"mov rcx, {val}");
-            EmitCode($"imul rax, rcx");
-            EmitCode($"jo IntegerOverflow");
-            EmitCode($"mov [rel {node.Identifier.Name}], rax");
-        }
-        else
-        {
-            if (!val.Contains('.'))
-                val += ".0";
-            
-            EmitRoData($"td_{++LastId} dq {val}");
-            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
-            EmitCode($"mulsd xmm0, [rel td_{LastId}]");
-            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
-        }
-    }
-
-    private void GenerateDivideAssign(DivideAssignNode node)
-    {
-        string val = node.Number.Value.ToString()!;
-
-        if (node.Identifier.Type == "Int")
-        {
-            if (val.Contains('.'))
-                throw new Exception($"Cannot assign Dec to Int.");
-
-            EmitCode($"mov rax, [rel {node.Identifier.Name}]");
-
-            if (long.Parse(val) == -1)
-            {
-                // idiv would crash on the only quotient that overflows.
-                EmitCode($"neg rax");
-                EmitCode($"jo IntegerOverflow");
-            }
-            else
-            {
-                EmitCode($"cqo");
-                EmitCode($"mov rcx, {val}");
-                EmitCode($"idiv rcx");
-            }
-
-            EmitCode($"mov [rel {node.Identifier.Name}], rax");
-        }
-        else
-        {
-            if (!val.Contains('.'))
-                val += ".0";
-            
-            EmitRoData($"td_{++LastId} dq {val}");
-            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
-            EmitCode($"divsd xmm0, [rel td_{LastId}]");
-            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
-        }
-    }
-
-    private void GeneratePowerAssign(PowerAssignNode node)
-    {
-        string val = node.Number.Value.ToString()!;
-
-        if (node.Identifier.Type == "Int")
-        {
-            if (val.Contains('.'))
-                throw new Exception($"Cannot assign Dec to Int.");
-
-            EmitCode($"mov rdi, [rel {node.Identifier.Name}]");
-            EmitCode($"mov rsi, {val}");
-            EmitCode($"call PowInt");
-            EmitCode($"mov [rel {node.Identifier.Name}], rax");
-        }
-        else
-        {
-            if (val.Contains('.'))
-                throw new Exception($"Cannot calculate power with Dec as exponent.");
-
-            EmitRoData($"td_{++LastId} dq {val}");
-
-            EmitCode($"movsd xmm0, [rel {node.Identifier.Name}]");
-            EmitCode($"mov rdi, [rel td_{LastId}]");
-            EmitCode($"call PowDec");
-            EmitCode($"movsd [rel {node.Identifier.Name}], xmm0");
-        }
+        StoreInVariable(target.Name, target.Type!, new BinaryExpressionNode(op, target, value));
     }
 }

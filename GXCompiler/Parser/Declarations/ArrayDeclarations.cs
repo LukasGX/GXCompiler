@@ -4,13 +4,26 @@ namespace GXCompiler.GXParser;
 
 public partial class Parser
 {
-    /// <summary>
-    /// Parses "= [e1, e2, ...];" after the identifier.
-    /// Elements are literals of elementType or identifiers (optionally with [index]).
-    /// </summary>
-    private List<ExpressionNode> ParseArrayElements(TokenType elementType)
+    private VariableDeclarationNode ParseArrayDeclaration(string type)
     {
+        Expect(TokenType.LeftBracket);
+        Expect(TokenType.RightBracket);
+
+        Token identifier = Expect(TokenType.Identifier);
         Expect(TokenType.Assign);
+
+        return new VariableDeclarationNode(
+            type,
+            identifier.Value,
+            new ArrayNode(type, [.. ParseArrayElements()])
+        );
+    }
+
+    /// <summary>
+    /// Parses "[e1, e2, ...];". Every element is an expression.
+    /// </summary>
+    private List<ExpressionNode> ParseArrayElements()
+    {
         Expect(TokenType.LeftBracket);
 
         List<ExpressionNode> nodes = [];
@@ -19,7 +32,7 @@ public partial class Parser
         while (Current.TokenType != TokenType.RightBracket && Current.TokenType != TokenType.EOF)
         {
             if (expectElement)
-                nodes.Add(TokenToNode(Expect(elementType, TokenType.Identifier)));
+                nodes.Add(ParseExpression());
             else
                 Expect(TokenType.Comma);
 
@@ -33,47 +46,5 @@ public partial class Parser
         Expect(TokenType.Semicolon);
 
         return nodes;
-    }
-
-    private VariableDeclarationNode ParseStrArrayDeclaration()
-    {
-        Advance();
-
-        Token identifier = Expect(TokenType.Identifier);
-        string type = TokenType.Str.ToString() + "[]";
-
-        return new VariableDeclarationNode(
-            type,
-            identifier.Value,
-            new ArrayNode(type, [.. ParseArrayElements(TokenType.Literal)])
-        );
-    }
-
-    private VariableDeclarationNode ParseNumArrayDeclaration(TokenType btk)
-    {
-        Advance();
-
-        Token identifier = Expect(TokenType.Identifier);
-        string type = btk.ToString() + "[]";
-
-        return new VariableDeclarationNode(
-            type,
-            identifier.Value,
-            new ArrayNode(type, [.. ParseArrayElements(TokenType.Number)])
-        );
-    }
-
-    private VariableDeclarationNode ParseBoolArrayDeclaration()
-    {
-        Advance();
-
-        Token identifier = Expect(TokenType.Identifier);
-        string type = TokenType.Bool.ToString() + "[]";
-
-        return new VariableDeclarationNode(
-            type,
-            identifier.Value,
-            new ArrayNode(type, [.. ParseArrayElements(TokenType.BoolLiteral)])
-        );
     }
 }

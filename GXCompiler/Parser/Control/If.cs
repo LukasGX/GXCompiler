@@ -7,26 +7,9 @@ namespace GXCompiler.GXParser;
 
 public partial class Parser
 {
-    private List<ExpressionNode> GetCondition()
+    private ExpressionNode ParseCondition()
     {
-        return CollectExpression(
-            TokenType.RightParen,
-            "Condition cannot be empty",
-            TokenType.Equal,
-            TokenType.NotEqual,
-            TokenType.Lower,
-            TokenType.LowerOrEqual,
-            TokenType.Greater,
-            TokenType.GreaterOrEqual,
-            TokenType.Identifier,
-            TokenType.Literal,
-            TokenType.Number,
-            TokenType.BoolLiteral,
-            TokenType.Not,
-            TokenType.And,
-            TokenType.Or,
-            TokenType.Xor
-        );
+        return ParseExpression(TokenType.RightParen, "Condition cannot be empty");
     }
 
     private IfNode ParseIfStmnt()
@@ -35,7 +18,7 @@ public partial class Parser
 
         Expect(TokenType.LeftParen);
 
-        List<ExpressionNode> conditionNodes = GetCondition();
+        ExpressionNode condition = ParseCondition();
 
         Expect(TokenType.RightParen);
         Expect(TokenType.LeftBrace);
@@ -44,7 +27,7 @@ public partial class Parser
         Expect(TokenType.RightBrace);
 
         return new IfNode(
-            Collapse(conditionNodes, "Broken condition", typeof(BoolLiteralNode), typeof(IdentifierNode)),
+            condition,
             body
         );
     }
