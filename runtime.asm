@@ -16,6 +16,9 @@ section .rodata
     overflow_error db "Error: integer overflow", 10
     overflow_error_len equ $ - overflow_error
 
+    dec_overflow_error db "Error: decimal overflow", 10
+    dec_overflow_error_len equ $ - dec_overflow_error
+
     division_error db "Error: division by zero", 10
     division_error_len equ $ - division_error
 
@@ -34,6 +37,8 @@ global DivInt
 global DivDec
 global IndexOutOfRange
 global IntegerOverflow
+global CheckDec
+global DecToInt
 
 ; Prints the index error to stderr and exits with code 1. Never returns.
 IndexOutOfRange:
@@ -52,6 +57,17 @@ IntegerOverflow:
     mov rdi, 2
     mov rsi, overflow_error
     mov rdx, overflow_error_len
+    syscall
+    mov rax, 60
+    mov rdi, 1
+    syscall
+
+; Prints the decimal overflow error to stderr and exits with code 1. Never returns.
+DecimalOverflow:
+    mov rax, 1
+    mov rdi, 2
+    mov rsi, dec_overflow_error
+    mov rdx, dec_overflow_error_len
     syscall
     mov rax, 60
     mov rdi, 1
@@ -79,6 +95,28 @@ NegativeExponent:
     mov rdi, 1
     syscall
 
+; Stops the program if xmm0 is infinite or not a number. Overwrites rax and rcx.
+CheckDec:
+    movq rax, xmm0
+    add rax, rax        ; drops the sign
+    mov rcx, 0xFFE0000000000000
+    cmp rax, rcx        ; all exponent bits set
+    jae DecimalOverflow
+    ret
+
+; rax = xmm0 cut to its whole part. Overwrites xmm1.
+DecToInt:
+    cvttsd2si rax, xmm0
+    cmp rax, 1          ; overflows only for the smallest Int, which also marks a failed conversion
+    jno .done
+
+    cvtsi2sd xmm1, rax
+    ucomisd xmm0, xmm1  ; the smallest Int itself is valid
+    jne IntegerOverflow
+
+.done:
+    ret
+
 ; rax = rax / rcx, truncated
 DivInt:
     test rcx, rcx
@@ -104,7 +142,7 @@ DivDec:
     jz DivisionByZero
 
     divsd xmm0, xmm1
-    ret
+    jmp CheckDec
 
 PrintPrefix:
     mov rax, 1
@@ -170,7 +208,7 @@ PowDec:
 
 .pow_done:
     movapd xmm0, xmm1
-    ret
+    jmp CheckDec
 
 CompareStrings:
     cmp rcx, rdx

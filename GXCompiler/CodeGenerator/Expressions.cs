@@ -173,6 +173,8 @@ public partial class CodeGenerator
                     "/" => "call DivDec",
                     _ => throw new Exception($"Operator {b.Operator} does not calculate a number.")
                 });
+                if (b.Operator != "/") // DivDec checks its own result
+                    EmitCode($"call CheckDec");
                 break;
 
             default:

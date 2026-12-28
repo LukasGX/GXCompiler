@@ -244,6 +244,17 @@ public class ProgramTests
     public Task The_right_side_only_runs_if_needed(string expression, string expected) =>
         AssertPrints($"int[] a = [1, 2]; int i = 2; out {expression};", expected);
 
+    [Theory]
+    [InlineData("dec d = 2; out d ^ 1023;", "8.98846567431158e+307")]
+    [InlineData("dec d = 2; d ^= 1023; out -d * 1.5;", "-1.348269851146737e+308")]
+    [InlineData("dec d = 0.1; out d ^ 400;", "0")]
+    public Task Dec_calculations_near_the_limit(string body, string expected) =>
+        AssertPrints(body, expected);
+
+    [Fact]
+    public Task Repeat_count_near_the_limit() =>
+        AssertPrints("dec d = 2; repeat (d ^ 62) { out i; break; } repeat (-(d ^ 63)) { out 1; } out 2;", "0", "2");
+
     [Fact]
     public Task Repeat_count_is_calculated_once() =>
         AssertPrints("int n = 1; repeat (n + 1) { n += 5; out i; } dec d = 1.5; repeat (d * 2 | k) { out k; }",
@@ -266,6 +277,19 @@ public class ProgramTests
     [InlineData("int x = 9223372036854775807; out x + 1 - 1;", "integer overflow")]
     [InlineData("int x = -9223372036854775808; out -x;", "integer overflow")]
     [InlineData("int x = -9223372036854775808; int y = -1; out x / y;", "integer overflow")]
+    [InlineData("dec d = 10; out d ^ 400;", "decimal overflow")]
+    [InlineData("dec d = -10; out d ^ 401;", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 400;", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 308; out d * 10;", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 308; d *= 10;", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 308; out d / 0.1;", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 308; out d + d * 0.9;", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 308; out -d - d * 0.9;", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 308; if (d * 10 > 1) { out 1; }", "decimal overflow")]
+    [InlineData("dec d = 10; d ^= 308; shout d * 10 / 10;", "decimal overflow")]
+    [InlineData("dec d = 2; repeat (d ^ 63) { break; }", "integer overflow")]
+    [InlineData("dec d = 2; repeat (d ^ 1000) { break; }", "integer overflow")]
+    [InlineData("dec d = 2; repeat (-(d ^ 64)) { break; }", "integer overflow")]
     [InlineData("int[] a = [1, 2]; int i = 1; out a[i + 1];", "index out of range")]
     [InlineData("int[] a = [1, 2]; int i = 1; out a[-i];", "index out of range")]
     public async Task Runtime_errors_in_expressions(string body, string error)

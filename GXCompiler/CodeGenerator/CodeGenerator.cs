@@ -51,6 +51,8 @@ public partial class CodeGenerator
         extern DivDec
         extern IndexOutOfRange
         extern IntegerOverflow
+        extern CheckDec
+        extern DecToInt
 
         _start:
             {string.Join("\n\t", sections["section .text"])}
@@ -634,7 +636,7 @@ public partial class CodeGenerator
             if (TypeOf(node.Count) == "Dec")
             {
                 EmitDec(node.Count);
-                EmitCode($"cvttsd2si rax, xmm0");
+                EmitCode($"call DecToInt");
             }
             else
                 EmitInt(node.Count);

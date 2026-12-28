@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -431,7 +432,7 @@ public class Validator
     }
 
     /// <summary>
-    /// A number without a fraction is an Int and must fit into 64 bits.
+    /// A number without a fraction is an Int and must fit into 64 bits. A Dec must be finite.
     /// </summary>
     private void ValidateNumber(NumberNode node)
     {
@@ -439,6 +440,9 @@ public class Validator
 
         if (!value.Contains('.') && !long.TryParse(value, out _))
             Errors.Add(new Exception($"Integer overflow: {value} does not fit into Int."));
+
+        if (value.Contains('.') && !double.IsFinite(double.Parse(value, CultureInfo.InvariantCulture)))
+            Errors.Add(new Exception($"Decimal overflow: {value} does not fit into Dec."));
     }
 
     /// <summary>

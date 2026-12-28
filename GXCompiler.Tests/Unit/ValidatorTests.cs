@@ -153,6 +153,19 @@ public class ValidatorTests
             Gx.ValidateProgram("#ns a\n#ns b\nentrypoint() {}"));
     }
 
+    [Theory]
+    [InlineData("dec d = {0};")]
+    [InlineData("out 1 + {0};")]
+    [InlineData("dec[] a = [{0}];")]
+    public void Too_large_dec_literal(string body)
+    {
+        string number = new string('9', 400) + ".5";
+
+        Assert.Equal(
+            [$"Decimal overflow: {number} does not fit into Dec."],
+            Gx.Validate(body.Replace("{0}", number)));
+    }
+
     [Fact]
     public void One_mistake_in_an_expression_is_reported_once()
     {
