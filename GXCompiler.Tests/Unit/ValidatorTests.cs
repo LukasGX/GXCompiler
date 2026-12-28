@@ -173,6 +173,20 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void Iterating_over_an_unknown_array_is_reported_once()
+    {
+        Assert.Equal(["Unknown identifier 'y'."], Gx.Validate("iterate (y) {}"));
+    }
+
+    [Fact]
+    public void Nested_iterates_need_different_output_names()
+    {
+        Assert.Equal(
+            ["Variable e already exists."],
+            Gx.Validate("int[] a = [1]; iterate (a) { iterate (a) {} }"));
+    }
+
+    [Fact]
     public void Break_and_continue_inside_if_inside_loop()
     {
         Assert.Empty(Gx.Validate("while (1 < 2) { if (true) { break; } else { continue; } }"));

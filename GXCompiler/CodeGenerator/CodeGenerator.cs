@@ -118,9 +118,9 @@ public partial class CodeGenerator
                 GenerateRepeat(repeat);
                 break;
 
-            // case IterateNode iterate:
-            //     GenerateIterate(iterate);
-            //     break;
+            case IterateNode iterate:
+                GenerateIterate(iterate);
+                break;
 
             case WhileNode whilen:
                 GenerateWhile(whilen);
@@ -672,8 +672,54 @@ public partial class CodeGenerator
         OcX = outerOcX;
     }
 
-    // Needs arrays first!
-    // private void GenerateIterate(IterateNode node) {}
+    private void GenerateIterate(IterateNode node)
+    {
+        string it = $".it_{++LastId}_o";
+        string index = $"it_i_{LastId}";
+        string cnt = $".cnt_{++LastId}_o";
+
+        string array = node.Array.Name;
+        string output = node.Output.Name;
+        string elementType = node.Array.Type![..^2];
+
+        string outerLpcId = LpcId;
+        string[] outerOcX = OcX;
+
+        LpcId = cnt;
+        OcX = [$"jmp {it}"];
+
+        EmitData($"{index} dq 0"); // index of the next element
+        EmitStorage(output, elementType);
+
+        // Reset on every start, because the loop may run more than once.
+        EmitCode($"mov qword [rel {index}], 0");
+        EmitCode($"jmp {it}");
+        ActiveSection = it;
+
+        EmitCode($"mov rcx, [rel {index}]");
+        EmitCode($"cmp rcx, cnt_{array}");
+        EmitCode($"jge {cnt}");
+        EmitCode($"inc qword [rel {index}]");
+
+        // The output variable is a copy, so the body cannot change the array through it.
+        EmitCode($"lea rbx, [rel {array}]");
+        EmitCode($"mov rax, [rbx + rcx*8]");
+        EmitCode($"mov [rel {output}], {(elementType == "Bool" ? "al" : "rax")}");
+
+        if (elementType == "Str")
+        {
+            EmitCode($"lea rbx, [rel len_{array}]");
+            EmitCode($"mov rax, [rbx + rcx*8]");
+            EmitCode($"mov [rel len_{output}], rax");
+        }
+
+        GenerateBlock(node.Body);
+        EmitCode($"jmp {it}");
+        ActiveSection = cnt;
+
+        LpcId = outerLpcId;
+        OcX = outerOcX;
+    }
 
     private void GenerateWhile(WhileNode node)
     {

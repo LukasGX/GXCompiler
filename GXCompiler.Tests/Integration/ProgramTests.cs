@@ -446,6 +446,34 @@ public class ProgramTests
     public Task Repeat(string body, params string[] lines) =>
         AssertPrints(body + " out \"end\";", [.. lines, "end"]);
 
+    [Theory]
+    // Element types
+    [InlineData("int[] a = [1, -2]; iterate (a | x) { out x; }", "1", "-2")]
+    [InlineData("dec[] a = [1.5, 2]; iterate (a | x) { out x; }", "1.5", "2")]
+    [InlineData("str[] a = [\"x\", \"\", \"yz\"]; iterate (a | x) { out x; }", "x", "", "yz")]
+    [InlineData("bool[] a = [true, false]; iterate (a | x) { out x; if (!x) { out 1; } }", "true", "false", "1")]
+    [InlineData("int n = 3; int[] a = [n, n * 2]; iterate (a | x) { out x + 1; }", "4", "7")]
+    // Output variable
+    [InlineData("int[] a = [5, 6]; iterate (a) { out e; }", "5", "6")]
+    [InlineData("int[] a = [5, 6]; iterate (a | x) { x += 10; out x; } out a[0]; out a[1];", "15", "16", "5", "6")]
+    [InlineData("str[] a = [\"p\", \"q\"]; iterate (a | x) { x = \"long\"; out x; } out a[0]; out a[1];", "long", "long", "p", "q")]
+    [InlineData("int[] a = [1]; iterate (a) { out e; } iterate (a) { out e; } int e = 7; out e;", "1", "1", "7")]
+    // Empty array
+    [InlineData("int[] a = []; iterate (a) { out e; } out 9;", "9")]
+    [InlineData("str[] a = []; iterate (a) { out e; } out 9;", "9")]
+    // Break and continue
+    [InlineData("int[] a = [1, 2, 3, 4]; iterate (a) { if (e == 2) { continue; } if (e == 4) { break; } out e; } out 9;", "1", "3", "9")]
+    [InlineData("int[] a = [1, 2, 3]; iterate (a) { switch (e) { case 1 { continue; } case 3 { break; } } out e; } out 9;", "2", "9")]
+    // Nesting
+    [InlineData("int[] a = [1, 2]; int[] b = [3, 4]; iterate (a | x) { iterate (b | y) { out x * y; } }", "3", "4", "6", "8")]
+    [InlineData("int[] a = [1, 2]; iterate (a | x) { iterate (a | y) { if (y == x) { continue; } out y; } }", "2", "1")]
+    [InlineData("int[] a = [1, 2, 3]; repeat (2) { iterate (a) { if (e == 2) { break; } out e; } out i; }", "1", "0", "1", "1")]
+    [InlineData("int[] a = [2, 1]; iterate (a) { repeat (e) { if (i == 1) { break; } out i; } out e; }", "0", "2", "0", "1")]
+    [InlineData("int[] a = [2, 3]; iterate (a) { while (e > 0) { e--; if (e == 1) { continue; } out e; } }", "0", "2", "0")]
+    [InlineData("repeat (2) { int[] a = [i, i + 5]; iterate (a) { out e; } }", "0", "5", "1", "6")]
+    public Task Iterate(string body, params string[] expected) =>
+        AssertPrints(body, expected);
+
     [Fact]
     public Task Nested_repeat() =>
         AssertPrints("repeat (2 | a) { repeat (2 | b) { out b; } }", "0", "1", "0", "1");

@@ -366,7 +366,8 @@ public class Validator
     {
         string arrType = CheckExpression(node.Array);
 
-        if (!arrType.EndsWith("[]"))
+        // An empty type means the array itself already caused an error.
+        if (arrType != "" && !arrType.EndsWith("[]"))
             Errors.Add(new Exception($"Cannot iterate over {arrType}"));
 
         ValidateLoopBody(
