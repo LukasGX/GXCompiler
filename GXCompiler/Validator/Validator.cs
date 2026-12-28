@@ -449,11 +449,12 @@ public class Validator
     /// <summary>
     /// The value of +=, -=, *= and /= must fit the type of the target.
     /// </summary>
-    private void ValidateAssignOperand(string targetType, ExpressionNode value)
+    private void ValidateAssignOperand(string targetType, ExpressionNode value, bool isPlus = false)
     {
         string type = CheckExpression(value);
 
-        if (IsNumeric(targetType) && !IsAssignable(type, targetType))
+        // Only += works on Str. The other operators have already reported it as an error.
+        if ((IsNumeric(targetType) || targetType == "Str" && isPlus) && !IsAssignable(type, targetType))
             Errors.Add(new Exception($"Cannot assign {type} to {targetType}."));
     }
 
@@ -473,11 +474,12 @@ public class Validator
         string type = CheckExpression(node.Identifier);
 
         if (type != "Int" &&
-            type != "Dec"
+            type != "Dec" &&
+            type != "Str"
         )
             Errors.Add(new Exception($"Cannot plusassign on {type}."));
 
-        ValidateAssignOperand(type, node.Value);
+        ValidateAssignOperand(type, node.Value, isPlus: true);
     }
 
     private void ValidateMinusAssign(MinusAssignNode node)
@@ -696,7 +698,7 @@ public class Validator
         if (left != right && !(IsNumeric(left) && IsNumeric(right)))
             Errors.Add(new Exception($"Operator {op} cannot be applied on elements of type {left} and {right}"));
         else if (op == "+" && left == "Str")
-            Errors.Add(new Exception("String concatenation is not supported yet."));
+            return "Str";
         else if (!IsNumeric(left) && !((op is "==" or "!=") && (left is "Str" or "Bool")))
             Errors.Add(new Exception($"Operator {op} cannot be applied on {left}"));
         else if (!comparison)

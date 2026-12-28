@@ -30,7 +30,7 @@ public partial class CodeGenerator
     /// <summary>Such a node loads directly into any register and leaves all others alone.</summary>
     private static bool IsSimple(ExpressionNode node)
     {
-        return node is NumberNode or BoolLiteralNode or IdentifierNode;
+        return node is NumberNode or BoolLiteralNode or LiteralNode or IdentifierNode;
     }
 
     /// <summary>Calculates in Int and leaves the result in register.</summary>
@@ -253,7 +253,7 @@ public partial class CodeGenerator
         {
             case LiteralNode l:
                 string name = $"lit_{++LastId}";
-                EmitRoData($"{name} db {Quote(l.Value)}, 10");
+                EmitRoData($"{name} db {Quote(l.Value)}");
                 EmitRoData($"len_{name} equ $ - {name}");
 
                 EmitCode($"lea {register}, [rel {name}]");
@@ -269,8 +269,43 @@ public partial class CodeGenerator
                 EmitStr(LoadElement(x), register, lenRegister);
                 break;
 
+            // a + (b + c) equals (a + b) + c, where Concat can add c directly behind a + b.
+            case BinaryExpressionNode { Operator: "+", Right: BinaryExpressionNode r } b:
+                EmitStr(
+                    new BinaryExpressionNode("+", new BinaryExpressionNode("+", b.Left, r.Left), r.Right),
+                    register, lenRegister);
+                break;
+
+            case BinaryExpressionNode { Operator: "+" } b:
+                EmitStrOperands(b.Left, b.Right);
+                EmitCode($"call Concat");
+
+                if (register != "rax")
+                    EmitCode($"mov {register}, rax");
+                if (lenRegister != "rdx")
+                    EmitCode($"mov {lenRegister}, rdx");
+                break;
+
             default:
                 throw new Exception($"{node.GetType().Name} is not a string.");
         }
+    }
+
+    /// <summary>Leaves left in rsi (length in rcx) and right in rdi (length in rdx).</summary>
+    private void EmitStrOperands(ExpressionNode left, ExpressionNode right)
+    {
+        EmitStr(left, "rsi", "rcx");
+
+        if (IsSimple(right))
+        {
+            EmitStr(right, "rdi", "rdx");
+            return;
+        }
+
+        EmitCode($"push rsi");
+        EmitCode($"push rcx");
+        EmitStr(right, "rdi", "rdx");
+        EmitCode($"pop rcx");
+        EmitCode($"pop rsi");
     }
 }

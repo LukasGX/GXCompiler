@@ -56,12 +56,7 @@ public partial class CodeGenerator
         switch (TypeOf(left), TypeOf(right))
         {
             case ("Str", "Str"):
-                // Loading an array element overwrites registers, so do that first.
-                if (left is ArrayAccessNode l) left = LoadElement(l);
-                if (right is ArrayAccessNode r) right = LoadElement(r);
-
-                EmitStr(left, "rsi", "rcx");
-                EmitStr(right, "rdi", "rdx");
+                EmitStrOperands(left, right);
                 EmitCode($"call CompareStrings");
                 EmitCode($"cmp rax, 1"); // 1 means equal
                 return false;

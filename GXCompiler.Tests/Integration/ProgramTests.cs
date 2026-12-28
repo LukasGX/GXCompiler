@@ -139,6 +139,56 @@ public class ProgramTests
         Assert.Equal(new RunResult("before\n", "Error: integer overflow\n", 1), result);
     }
 
+    // Concatenation
+
+    [Theory]
+    [InlineData("str s = \"a\" + \"b\"; out s;", "ab")]
+    [InlineData("str s = \"a\"; str t = s + \"b\" + s; out t; out s;", "aba", "a")]
+    [InlineData("str s = \"a\"; out s + (\"b\" + (s + \"c\")) + s;", "abaca")]
+    [InlineData("str s = \"a\"; s = s + s; out s;", "aa")]
+    [InlineData("str s = \"a\"; s += \"b\"; s += s; s += s + \"c\"; out s;", "ababababc")]
+    [InlineData("str s = \"x\"; shout s + \"y\";", "[!] xy")]
+    [InlineData("str s = \"\"; out s + \"\"; out s + \"a\"; out \"a\" + s; out s;", "", "a", "a", "")]
+    [InlineData("out \"a\\n\" + \"\\tü\" + \"\\\"\";", "a", "\tü\"")]
+    // Arrays
+    [InlineData("str s = \"b\"; str[] a = [\"a\" + s, s, s + s]; out a[0]; out a[1]; out a[2];", "ab", "b", "bb")]
+    [InlineData("str[] a = [\"a\", \"b\"]; int i = 0; out a[i] + a[i + 1] + a[i]; out \"x\" + a[i + 1];", "aba", "xb")]
+    [InlineData("str[] a = [\"a\", \"b\", \"c\"]; str s = \"\"; iterate (a) { s += e + \",\"; } out s;", "a,b,c,")]
+    // Comparisons
+    [InlineData("str s = \"a\"; out s + \"b\" == \"ab\"; out \"ab\" != s + \"b\"; out s + \"b\" == s + \"c\";", "true", "false", "false")]
+    [InlineData("str s = \"a\"; if (\"a\" + s == s + \"a\" && s + s != s) { out 1; }", "1")]
+    [InlineData("str s = \"\"; while (s != \"xxx\") { s += \"x\"; } out s;", "xxx")]
+    [InlineData("str s = \"a\"; s += \"b\"; switch (s) { case \"ab\" { out 1; } default { out 2; } }", "1")]
+    // Joining never changes another string
+    [InlineData("str s = \"a\"; s += \"b\"; str t = s; s += \"x\"; t += \"y\"; out s; out t;", "abx", "aby")]
+    [InlineData("str s = \"a\"; s += \"b\"; str x = s + \"1\"; str y = s + \"2\"; out s; out x; out y;", "ab", "ab1", "ab2")]
+    [InlineData("repeat (2) { str s = \"a\"; s += \"b\"; out s; }", "ab", "ab")]
+    public Task Concatenation(string body, params string[] expected) =>
+        AssertPrints(body, expected);
+
+    [Fact]
+    public Task Long_string_built_in_a_loop() =>
+        AssertPrints("str s = \"\"; repeat (300000) { s += \"ab\"; } out s;", string.Concat(Enumerable.Repeat("ab", 300000)));
+
+    [Fact]
+    public async Task Building_a_string_step_by_step_needs_little_memory()
+    {
+        // Copying s in every round would need about 40 GB.
+        RunResult result = await Run(
+            "str s = \"\"; repeat (200000) { s += \"a\" + \"b\"; } if (s != \"\") { out \"done\"; }", memoryLimitKiB: 65536);
+
+        Assert.Equal(new RunResult("done\n", "", 0), result);
+    }
+
+    [Fact]
+    public async Task Running_out_of_memory_stops_the_program()
+    {
+        RunResult result = await Run(
+            "out \"before\"; str s = \"abc\"; while (true) { s += s; }", memoryLimitKiB: 65536);
+
+        Assert.Equal(new RunResult("before\n", "Error: out of memory\n", 1), result);
+    }
+
     // Compound expressions
 
     [Theory]

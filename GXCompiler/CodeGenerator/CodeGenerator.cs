@@ -40,11 +40,13 @@ public partial class CodeGenerator
 
         section .text
         global _start
+        extern PrintStr
         extern PrintInt
         extern PrintDec
         extern PrintBool
         extern PrintPrefix
         extern CompareStrings
+        extern Concat
         extern PowInt
         extern PowDec
         extern DivInt
@@ -266,7 +268,7 @@ public partial class CodeGenerator
         }
         else if (node.Value is LiteralNode l)
         {
-            EmitRoData($"tl_{++LastId} db {Quote(l.Value)}, 10");
+            EmitRoData($"tl_{++LastId} db {Quote(l.Value)}");
             EmitRoData($"len_tl_{LastId} equ $ - tl_{LastId}");
 
             EmitData($"{node.Name} dq tl_{LastId}");
@@ -317,7 +319,7 @@ public partial class CodeGenerator
             {
                 string id = $"tl_{++LastId}";
 
-                EmitRoData($"{id} db {Quote(ln.Value)}, 10");
+                EmitRoData($"{id} db {Quote(ln.Value)}");
                 EmitRoData($"len_{id} equ $ - {id}");
 
                 slots.Add(id);
@@ -462,9 +464,7 @@ public partial class CodeGenerator
         {
             case "Str":
                 EmitStr(value, "rsi", "rdx");
-                EmitCode($"mov rax, 1");
-                EmitCode($"mov rdi, 1");
-                EmitCode($"syscall");
+                EmitCode($"call PrintStr");
                 break;
 
             case "Int":

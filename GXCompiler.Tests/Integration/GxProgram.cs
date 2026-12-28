@@ -12,8 +12,9 @@ internal static class GxProgram
     /// <summary>
     /// Runs statements placed inside an entrypoint, using run.sh in a temporary
     /// directory of its own, so tests never overwrite each other's files.
+    /// memoryLimitKiB limits the data memory of every process that run.sh starts.
     /// </summary>
-    public static async Task<RunResult> Run(string body)
+    public static async Task<RunResult> Run(string body, int? memoryLimitKiB = null)
     {
         string asm = Gx.Compile(body);
         DirectoryInfo dir = Directory.CreateTempSubdirectory("gx-test-");
@@ -27,7 +28,12 @@ internal static class GxProgram
 
             using Process process = Process.Start(new ProcessStartInfo("bash")
             {
-                ArgumentList = { Path.Combine(AppContext.BaseDirectory, "run.sh") },
+                ArgumentList =
+                {
+                    "-c",
+                    $"ulimit -d {memoryLimitKiB?.ToString() ?? "unlimited"} && exec bash \"$0\"",
+                    Path.Combine(AppContext.BaseDirectory, "run.sh")
+                },
                 WorkingDirectory = dir.FullName,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true

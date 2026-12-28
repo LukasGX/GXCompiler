@@ -31,6 +31,7 @@ public class ValidatorTests
     [InlineData("dec d = 1.5; switch (d) { case 1 {} case 1.5 {} }")]
     [InlineData("dec d = 1.5; d += 1; d /= 0.5; d ^= 0; d++; d--;")]
     [InlineData("int x = 9223372036854775807; x = -9223372036854775808;")]
+    [InlineData("str s = \"a\" + \"b\"; s += s + \"c\"; str[] a = [s + \"d\"]; out a[0] + s; shout s + s;")]
     public void Valid_code_has_no_errors(string body)
     {
         Assert.Empty(Gx.Validate(body));
@@ -53,12 +54,17 @@ public class ValidatorTests
     [InlineData("bool b = true; int x = 1; x = b * 2;", "Operator * cannot be applied on elements of type Bool and Int")]
     [InlineData("bool b = true; b = 1 && b;", "Operator and requires Bool, got Int and Bool")]
     [InlineData("bool b = true; b = !1;", "Operator not requires Bool, got Int")]
-    [InlineData("str s = \"a\"; s += 1;", "Cannot plusassign on Str.")]
+    [InlineData("str s = \"a\"; s += 1;", "Cannot assign Int to Str.")]
+    [InlineData("bool b = true; b += true;", "Cannot plusassign on Bool.")]
     [InlineData("str s = \"a\"; s -= 1;", "Cannot minusassign on Str.")]
     [InlineData("str s = \"a\"; s *= 1;", "Cannot multiplyassign on Str.")]
     [InlineData("str s = \"a\"; s /= 1;", "Cannot divideassign on Str.")]
     [InlineData("str s = \"a\"; s ^= 1;", "Cannot powerassign on Str.")]
-    [InlineData("str s = \"a\" + \"b\";", "String concatenation is not supported yet.")]
+    [InlineData("str s = \"a\" * 2;", "Operator * cannot be applied on elements of type Str and Int")]
+    [InlineData("out 1.5 + \"a\";", "Operator + cannot be applied on elements of type Dec and Str")]
+    [InlineData("int x = \"a\" + \"b\";", "Cannot assign Str to Int.")]
+    [InlineData("str s = -(\"a\" + \"b\");", "Operator - cannot be applied on Str")]
+    [InlineData("if (\"a\" + \"b\") {}", "If condition must be Bool, got Str.")]
     [InlineData("str s = \"a\" - \"b\";", "Operator - cannot be applied on Str")]
     [InlineData("bool b = \"a\" < \"b\";", "Operator < cannot be applied on Str")]
     [InlineData("bool b = true < false;", "Operator < cannot be applied on Bool")]

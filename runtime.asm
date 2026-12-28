@@ -1,6 +1,11 @@
 section .data
+    ; Memory for joined strings. heap_top is the end of the newest string.
+    heap_top dq 0
+    heap_end dq 0
 
 section .rodata
+    newline db 10
+
     bool_true  db "true", 10
     bool_true_len equ $ - bool_true
 
@@ -19,6 +24,9 @@ section .rodata
     dec_overflow_error db "Error: decimal overflow", 10
     dec_overflow_error_len equ $ - dec_overflow_error
 
+    memory_error db "Error: out of memory", 10
+    memory_error_len equ $ - memory_error
+
     division_error db "Error: division by zero", 10
     division_error_len equ $ - division_error
 
@@ -26,11 +34,13 @@ section .rodata
     exponent_error_len equ $ - exponent_error
 
 section .text
+global PrintStr
 global PrintInt
 global PrintDec
 global PrintBool
 global PrintPrefix
 global CompareStrings
+global Concat
 global PowInt
 global PowDec
 global DivInt
@@ -68,6 +78,17 @@ DecimalOverflow:
     mov rdi, 2
     mov rsi, dec_overflow_error
     mov rdx, dec_overflow_error_len
+    syscall
+    mov rax, 60
+    mov rdi, 1
+    syscall
+
+; Prints the memory error to stderr and exits with code 1. Never returns.
+OutOfMemory:
+    mov rax, 1
+    mov rdi, 2
+    mov rsi, memory_error
+    mov rdx, memory_error_len
     syscall
     mov rax, 60
     mov rdi, 1
@@ -226,6 +247,102 @@ CompareStrings:
 
 .not_equal:
     xor rax, rax
+    ret
+
+; Joins the string at rsi (length rcx) and the string at rdi (length rdx).
+; Leaves the address in rax and the length in rdx. Strings are never freed
+; and never changed, so the result may share memory with the left string.
+Concat:
+    test rdx, rdx
+    jz .left
+    test rcx, rcx
+    jz .right
+
+    mov r8, rdi         ; right address
+    mov r9, rdx         ; right length
+    mov r10, rcx        ; left length
+
+    lea rax, [rsi + rcx]
+    cmp rax, [rel heap_top]
+    je .append
+
+    lea rdx, [rcx + r9]
+    call ReserveMemory
+
+    mov rdi, [rel heap_top]
+    mov rax, rdi
+    mov rcx, r10
+    rep movsb
+    jmp .copy_right
+
+.append:
+    ; left is the newest string, so right only has to go behind it
+    mov rdx, r9
+    call ReserveMemory
+
+    mov rax, rsi
+    mov rdi, [rel heap_top]
+
+.copy_right:
+    mov rsi, r8
+    mov rcx, r9
+    rep movsb
+
+    mov [rel heap_top], rdi
+    lea rdx, [r10 + r9]
+    ret
+
+.left:
+    mov rax, rsi
+    mov rdx, rcx
+    ret
+
+.right:
+    mov rax, rdi
+    ret
+
+; Makes sure that rdx bytes are free behind heap_top. Overwrites rax, rcx, rdx, rdi and r11.
+ReserveMemory:
+    cmp qword [rel heap_end], 0
+    jne .check
+
+    mov rax, 12         ; brk(0) returns the current end of memory
+    xor edi, edi
+    syscall
+    mov [rel heap_top], rax
+    mov [rel heap_end], rax
+
+.check:
+    add rdx, [rel heap_top]
+    cmp rdx, [rel heap_end]
+    jbe .done
+
+    lea rdi, [rdx + 0xFFFF]     ; ask for 64 KiB more than needed, so that this stays rare
+    mov rax, 12
+    syscall
+    cmp rax, rdx                ; a refused request returns the old end
+    jb OutOfMemory
+    mov [rel heap_end], rax
+
+.done:
+    ret
+
+; Prints the string at rsi (length rdx) followed by a newline.
+PrintStr:
+    sub rsp, 32
+    mov [rsp], rsi
+    mov [rsp + 8], rdx
+    lea rax, [rel newline]
+    mov [rsp + 16], rax
+    mov qword [rsp + 24], 1
+
+    mov rax, 20         ; writev prints both parts at once
+    mov rdi, 1
+    mov rsi, rsp
+    mov rdx, 2
+    syscall
+
+    add rsp, 32
     ret
 
 PrintInt:
