@@ -190,6 +190,6 @@ public class LexerTests
     [InlineData("/// open", "Unterminated multi-line comment")]
     public void Invalid_source_is_rejected(string source, string message)
     {
-        Assert.Equal(message, Assert.Throws<Exception>(() => Gx.Lex(source)).Message);
+        Assert.Equal(message, Assert.Throws<LexerException>(() => Gx.Lex(source)).Message);
     }
 }

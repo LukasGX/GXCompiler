@@ -169,7 +169,7 @@ public partial class CodeGenerator
                 break;
 
             default:
-                throw new Exception($"Unknown node: {node.GetType()}");
+                throw new CodeGeneratorException($"Unknown node: {node.GetType()}");
         }
     }
 
@@ -447,7 +447,7 @@ public partial class CodeGenerator
                 break;
 
             default:
-                throw new Exception($"Cannot store a value in {targetType}.");
+                throw new CodeGeneratorException($"Cannot store a value in {targetType}.");
         }
     }
 
@@ -567,7 +567,7 @@ public partial class CodeGenerator
             }
 
             if (stmnt is not CaseNode c)
-                throw new Exception($"Unexpected {stmnt.GetType()} in switch.");
+                throw new CodeGeneratorException($"Unexpected {stmnt.GetType()} in switch.");
 
             GenerateCase(c, node.Identifier, continueat, first);
             first = false;

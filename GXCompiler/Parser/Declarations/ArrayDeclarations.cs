@@ -40,7 +40,7 @@ public partial class Parser
         }
 
         if (nodes.Count > 0 && expectElement)
-            throw new Exception("Expected RightBracket, got Comma");
+            throw new ParserException("Expected RightBracket, got Comma");
 
         Expect(TokenType.RightBracket);
         Expect(TokenType.Semicolon);

@@ -135,7 +135,7 @@ public class Lexer()
                     }
 
                     if (backslashCount % 2 == 1 && current is not ('"' or '\\' or 'n' or 't'))
-                        throw new Exception($"Unknown escape sequence: \\{current}");
+                        throw new LexerException($"Unknown escape sequence: \\{current}");
 
                     value += current;
 
@@ -148,7 +148,7 @@ public class Lexer()
                 }
 
                 if (!closed)
-                    throw new Exception("Unterminated string literal");
+                    throw new LexerException("Unterminated string literal");
 
                 tokens.Add(new Token(
                     TokenType.Literal,
@@ -204,7 +204,7 @@ public class Lexer()
                         }
 
                         if (!closed)
-                            throw new Exception("Unterminated multi-line comment");
+                            throw new LexerException("Unterminated multi-line comment");
 
                         value = value[..^2];
 
@@ -451,7 +451,7 @@ public class Lexer()
                     continue;
                 }
                 else
-                    throw new Exception($"Unknown character: {c}");
+                    throw new LexerException($"Unknown character: {c}");
             }
 
             if (c == '|')
@@ -606,7 +606,7 @@ public class Lexer()
                     break;
 
                 default:
-                    throw new Exception($"Unknown character: {c}");
+                    throw new LexerException($"Unknown character: {c}");
             }
         }
 
@@ -632,7 +632,7 @@ public class Lexer()
                 dots++;
 
             if (dots > 1)
-                throw new Exception("Unknown character .");
+                throw new LexerException("Unknown character .");
 
             number += source[i];
             i++;

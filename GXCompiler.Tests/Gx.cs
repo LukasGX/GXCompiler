@@ -27,16 +27,17 @@ internal static class Gx
     public static List<string> ValidateProgram(string source)
     {
         ProgramNode program = Parse(source);
-        Validator validator = new();
-        Exception? thrown = Record.Exception(() => validator.Val(program));
+        Exception? thrown = Record.Exception(() => new Validator().Val(program));
 
-        // Val must throw exactly when it collected errors, and only its summary exception.
-        if (validator.Errors.Count == 0)
-            Assert.Null(thrown);
-        else
-            Assert.Equal("There were errors found while validating.", thrown?.Message);
+        if (thrown is null)
+            return [];
 
-        return [.. validator.Errors.Select(e => e.Message)];
+        // Val must only throw its summary exception, and never without an error in it.
+        ValidatorException exception = Assert.IsType<ValidatorException>(thrown);
+        Assert.Equal("There were errors found while validating.", exception.Message);
+        Assert.NotEmpty(exception.Errors);
+
+        return [.. exception.Errors.Select(e => e.Message)];
     }
 
     /// <summary>Returns the validation error messages of statements inside an entrypoint.</summary>

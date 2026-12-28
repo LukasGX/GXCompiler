@@ -22,7 +22,7 @@ public partial class Parser(List<Token> tks)
     private Token Expect(TokenType type)
     {
         if (Current.TokenType != type)
-            throw new Exception($"Expected {type}, got {Current.TokenType}");
+            throw new ParserException($"Expected {type}, got {Current.TokenType}");
 
         return Advance();
     }
@@ -30,7 +30,7 @@ public partial class Parser(List<Token> tks)
     private Token Expect(TokenType firstType, params TokenType[] otherTypes)
     {
         if (Current.TokenType != firstType && !otherTypes.Contains(Current.TokenType))
-            throw new Exception($"Expected {firstType} or {string.Join(" or ", otherTypes)}, got {Current.TokenType}");
+            throw new ParserException($"Expected {firstType} or {string.Join(" or ", otherTypes)}, got {Current.TokenType}");
 
         return Advance();
     }
@@ -60,7 +60,7 @@ public partial class Parser(List<Token> tks)
                     break;
 
                 default:
-                    throw new Exception(
+                    throw new ParserException(
                         $"Unexpected Token: {Current.TokenType}"
                     );
             }
@@ -141,6 +141,6 @@ public partial class Parser(List<Token> tks)
         else if (t == TokenType.Break)
             return ParseBreakStmnt();
 
-        throw new Exception($"Unexpected token: {Current.TokenType}");
+        throw new ParserException($"Unexpected token: {Current.TokenType}");
     }
 }

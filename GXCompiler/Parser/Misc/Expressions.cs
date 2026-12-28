@@ -12,7 +12,7 @@ public partial class Parser
     private ExpressionNode ParseExpression(TokenType stop, string emptyMessage)
     {
         if (Current.TokenType == stop)
-            throw new Exception(emptyMessage);
+            throw new ParserException(emptyMessage);
 
         return ParseExpression();
     }
@@ -119,7 +119,7 @@ public partial class Parser
                 return inner;
 
             default:
-                throw new Exception($"Unexpected token: {tk.TokenType}");
+                throw new ParserException($"Unexpected token: {tk.TokenType}");
         }
     }
 

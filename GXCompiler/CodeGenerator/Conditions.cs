@@ -77,7 +77,7 @@ public partial class CodeGenerator
                 return true;
 
             case var (leftType, rightType):
-                throw new Exception($"Cannot compare {leftType} with {rightType}.");
+                throw new CodeGeneratorException($"Cannot compare {leftType} with {rightType}.");
         }
     }
 
@@ -95,7 +95,7 @@ public partial class CodeGenerator
             ("<=", true) or (">", false) => isDec ? "jbe" : "jle",
             (">", true) or ("<=", false) => isDec ? "ja" : "jg",
             (">=", true) or ("<", false) => isDec ? "jae" : "jge",
-            _ => throw new Exception($"{op} is not a comparison.")
+            _ => throw new CodeGeneratorException($"{op} is not a comparison.")
         };
     }
 }

@@ -23,7 +23,7 @@ public partial class CodeGenerator
             LiteralNode => "Str",
             BoolLiteralNode => "Bool",
             NumberNode n => n.Value.ToString()!.Contains('.') ? "Dec" : "Int",
-            _ => throw new Exception($"{node.GetType().Name} has no type.")
+            _ => throw new CodeGeneratorException($"{node.GetType().Name} has no type.")
         };
     }
 
@@ -62,7 +62,7 @@ public partial class CodeGenerator
                 break;
 
             default:
-                throw new Exception($"{node.GetType().Name} is not a number.");
+                throw new CodeGeneratorException($"{node.GetType().Name} is not a number.");
         }
 
         if (register != "rax")
@@ -122,7 +122,7 @@ public partial class CodeGenerator
                 break;
 
             default:
-                throw new Exception($"Operator {op} does not calculate a number.");
+                throw new CodeGeneratorException($"Operator {op} does not calculate a number.");
         }
     }
 
@@ -171,14 +171,14 @@ public partial class CodeGenerator
                     "-" => "subsd xmm0, xmm1",
                     "*" => "mulsd xmm0, xmm1",
                     "/" => "call DivDec",
-                    _ => throw new Exception($"Operator {b.Operator} does not calculate a number.")
+                    _ => throw new CodeGeneratorException($"Operator {b.Operator} does not calculate a number.")
                 });
                 if (b.Operator != "/") // DivDec checks its own result
                     EmitCode($"call CheckDec");
                 break;
 
             default:
-                throw new Exception($"{node.GetType().Name} is not a number.");
+                throw new CodeGeneratorException($"{node.GetType().Name} is not a number.");
         }
 
         if (register != "xmm0")
@@ -287,7 +287,7 @@ public partial class CodeGenerator
                 break;
 
             default:
-                throw new Exception($"{node.GetType().Name} is not a string.");
+                throw new CodeGeneratorException($"{node.GetType().Name} is not a string.");
         }
     }
 

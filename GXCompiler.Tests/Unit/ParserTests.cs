@@ -260,7 +260,7 @@ public class ParserTests
     [InlineData("entrypoint() { exit;", "Expected RightBrace, got EOF")]
     public void Invalid_programs_are_rejected(string source, string message)
     {
-        Assert.Equal(message, Assert.Throws<Exception>(() => Gx.Parse(source)).Message);
+        Assert.Equal(message, Assert.Throws<ParserException>(() => Gx.Parse(source)).Message);
     }
 
     [Theory]
@@ -287,6 +287,6 @@ public class ParserTests
     [InlineData("switch (5) {}", "Expected Identifier, got Number")]
     public void Invalid_statements_are_rejected(string body, string message)
     {
-        Assert.Equal(message, Assert.Throws<Exception>(() => Gx.ParseBody(body)).Message);
+        Assert.Equal(message, Assert.Throws<ParserException>(() => Gx.ParseBody(body)).Message);
     }
 }
