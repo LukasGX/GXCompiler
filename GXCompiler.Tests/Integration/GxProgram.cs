@@ -4,7 +4,7 @@ namespace GXCompiler.Tests.Integration;
 
 internal record RunResult(string Output, string Error, int ExitCode);
 
-/// <summary>Compiles, assembles, links and runs a GX program. Needs Linux x86-64, nasm and ld.</summary>
+/// <summary>Compiles, assembles, links and runs a GXCode program. Needs Linux x86-64, nasm and ld.</summary>
 internal static class GxProgram
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
@@ -51,7 +51,7 @@ internal static class GxProgram
             catch (OperationCanceledException)
             {
                 process.Kill(entireProcessTree: true);
-                throw new TimeoutException($"GX program did not finish within {Timeout.TotalSeconds} s.");
+                throw new TimeoutException($"GXCode program did not finish within {Timeout.TotalSeconds} s.");
             }
         }
         finally

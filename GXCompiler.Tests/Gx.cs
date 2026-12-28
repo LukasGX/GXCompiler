@@ -5,7 +5,7 @@ using GXCompiler.GXValidator;
 
 namespace GXCompiler.Tests;
 
-/// <summary>Runs GX source through the compiler stages, up to the one under test.</summary>
+/// <summary>Runs GXCode source through the compiler stages, up to the one under test.</summary>
 internal static class Gx
 {
     /// <summary>Wraps statements in an entrypoint.</summary>

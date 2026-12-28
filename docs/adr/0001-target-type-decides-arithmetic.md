@@ -1,6 +1,6 @@
 # The target type decides how arithmetic is calculated
 
-In GX, the place a result is written to decides whether a calculation runs in `Int` or `Dec`, not the operands. All values are converted to the target type before the first operation, so `dec d = 1 / 2 * 4;` gives `2`, while `int x = 1 / 2 * 4;` gives `0`. We chose this because a `dec` variable should not silently receive a truncated result.
+In GXCode, the place a result is written to decides whether a calculation runs in `Int` or `Dec`, not the operands. All values are converted to the target type before the first operation, so `dec d = 1 / 2 * 4;` gives `2`, while `int x = 1 / 2 * 4;` gives `0`. We chose this because a `dec` variable should not silently receive a truncated result.
 
 ## Considered Options
 

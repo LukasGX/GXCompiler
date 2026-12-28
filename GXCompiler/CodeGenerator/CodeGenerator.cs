@@ -198,7 +198,7 @@ public partial class CodeGenerator
 
     /// <summary>
     /// Writes the raw text of a string literal as a NASM string.
-    /// Backquoted NASM strings use the same escape sequences as GX.
+    /// Backquoted NASM strings use the same escape sequences as GXCode.
     /// </summary>
     private static string Quote(object value)
     {

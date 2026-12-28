@@ -27,7 +27,7 @@ internal class VariableNames
     {
         int count = declarations[name] = declarations.GetValueOrDefault(name) + 1;
 
-        // '@' cannot appear in GX names, so a numbered label never collides.
+        // '@' cannot appear in GXCode names, so a numbered label never collides.
         return scope[name] = count == 1 ? Prefix + name : $"{Prefix}{name}@{count}";
     }
 
