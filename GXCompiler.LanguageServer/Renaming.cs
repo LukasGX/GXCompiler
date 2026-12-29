@@ -16,6 +16,8 @@ public static class Renaming
     /// <summary>Returns the edits in source order, or throws if the new name cannot be used.</summary>
     public static List<Edit> Rename(string source, CheckResult result, Symbol variable, string newName)
     {
+        CheckIsPossible(result);
+
         if (!IsName(newName))
             throw new RenameException($"'{newName}' is not a valid variable name.");
 
@@ -34,6 +36,13 @@ public static class Renaming
             throw new RenameException($"The name '{newName}' is already in use here.");
 
         return edits;
+    }
+
+    /// <summary>In a part that could not be read, a name would be missed.</summary>
+    public static void CheckIsPossible(CheckResult result)
+    {
+        if (result.HasSyntaxErrors)
+            throw new RenameException("Fix the syntax errors first.");
     }
 
     /// <summary>Applies edits that are in source order and do not overlap.</summary>
@@ -55,16 +64,9 @@ public static class Renaming
 
     private static bool IsName(string text)
     {
-        try
-        {
-            // The value is compared as well, because the lexer skips spaces.
-            return new Lexer().Lex(text) is [{ TokenType: TokenType.Identifier } name, { TokenType: TokenType.EOF }]
-                && name.Value == text;
-        }
-        catch (LexerException)
-        {
-            return false;
-        }
+        // The value is compared as well, because the lexer skips spaces and unknown characters.
+        return new Lexer().Lex(text) is [{ TokenType: TokenType.Identifier } name, { TokenType: TokenType.EOF }]
+            && name.Value == text;
     }
 
     private static Position? EndOfLoopValue(StatementNode? loop)

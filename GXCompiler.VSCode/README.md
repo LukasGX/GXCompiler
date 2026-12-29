@@ -4,7 +4,8 @@ Language support for GXCode (`.gxc`) files.
 
 ## Features
 
-- **Error marking** while you type, with the same messages as the compiler.
+- **Error marking** while you type, with the same messages as the compiler. After a syntax error, the rest of the code is still checked.
+- **Autocomplete** for keywords and for the variables that exist at the cursor. Only what is allowed there is suggested. Statements with a body, such as `repeat`, are inserted as a whole block, and `Tab` jumps to the next gap.
 - **Hover** over a variable to see its type, and the number of elements of an array.
 - **Go to Definition** and **Find All References** for variables, and highlighting of the same variable at the cursor.
 - **Rename** variables. Names that are not allowed or already in use are refused. An output variable without a name, such as `i` in `repeat (3) { ... }`, gets its new name in the loop.
@@ -17,7 +18,7 @@ Language support for GXCode (`.gxc`) files.
 
 The extension covers editing only. To run GXCode programs, you need [GXCompiler](https://github.com/LukasGX/GXCompiler).
 
-If the code has a syntax error, only the first one is marked. Other errors appear once the syntax is correct. Until then, hover, navigation and renaming are not available either.
+Variables can only be renamed if the code has no syntax errors. If a closing brace is missing, the error is marked at the end of the file.
 
 ## Usage
 

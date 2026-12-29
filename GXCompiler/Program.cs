@@ -9,12 +9,14 @@ public static class Program {
 		string source = File.ReadAllText(SourceFile);
 
 		CheckResult result = Checker.Check(source);
-		result.Program?.Display();
+
+		if (!result.HasSyntaxErrors)
+			result.Program.Display();
 
 		foreach (SourceError error in result.Errors)
 			PrintError(source, error);
 
-		if (result.Program is null || result.Errors.Count > 0)
+		if (result.Errors.Count > 0)
 			return 1;
 
 		try {

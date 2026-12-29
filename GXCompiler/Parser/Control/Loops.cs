@@ -15,22 +15,40 @@ public partial class Parser
         Expect(TokenType.LeftParen);
         ExpressionNode xpn = ParseExpression();
 
+        IdentifierNode? output = ParseOutputVariable();
+
+        BlockNode body = ParseBody();
+
+        return new RepeatNode(xpn, output, body);
+    }
+
+    /// <summary>
+    /// Parses "| name)" or ")". Returns null if there is no name.
+    /// The name is empty if there should be one, but it is missing or could not be found.
+    /// </summary>
+    private IdentifierNode? ParseOutputVariable()
+    {
         IdentifierNode? output = null;
+
+        if (Current.TokenType is not (TokenType.Pipe or TokenType.RightParen))
+        {
+            Report($"Expected {TokenType.RightParen}, got {Current.TokenType}", MissingRange);
+
+            // This may be the name, without the pipe before it.
+            if (Current.TokenType == TokenType.Identifier)
+                output = ToIdentifier(MissingToken(TokenType.Identifier));
+
+            MoveTo(TokenType.Pipe, TokenType.RightParen);
+        }
 
         if (Current.TokenType == TokenType.Pipe)
         {
-            Expect(TokenType.Pipe);
-            Token identifier = Expect(TokenType.Identifier);
-            output = ToIdentifier(identifier);
+            Advance();
+            output = ToIdentifier(Expect(TokenType.Identifier));
         }
 
         Expect(TokenType.RightParen);
-
-        Expect(TokenType.LeftBrace);
-        BlockNode body = ParseBlock();
-        Expect(TokenType.RightBrace);
-
-        return new RepeatNode(xpn, output, body);
+        return output;
     }
 
     private IterateNode ParseIterateStmnt()
@@ -38,22 +56,12 @@ public partial class Parser
         Advance();
 
         Expect(TokenType.LeftParen);
+        Note(Place.ArrayName);
         Token arrIdentifier = Expect(TokenType.Identifier);
 
-        IdentifierNode? output = null;
+        IdentifierNode? output = ParseOutputVariable();
 
-        if (Current.TokenType == TokenType.Pipe)
-        {
-            Expect(TokenType.Pipe);
-            Token identifier = Expect(TokenType.Identifier);
-            output = ToIdentifier(identifier);
-        }
-
-        Expect(TokenType.RightParen);
-
-        Expect(TokenType.LeftBrace);
-        BlockNode body = ParseBlock();
-        Expect(TokenType.RightBrace);
+        BlockNode body = ParseBody();
 
         return new IterateNode(
             ToIdentifier(arrIdentifier),
@@ -70,9 +78,7 @@ public partial class Parser
         ExpressionNode condition = ParseCondition();
         Expect(TokenType.RightParen);
 
-        Expect(TokenType.LeftBrace);
-        BlockNode body = ParseBlock();
-        Expect(TokenType.RightBrace);
+        BlockNode body = ParseBody();
 
         return new WhileNode(
             condition,

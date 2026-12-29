@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using OmniSharp.Extensions.LanguageServer.Protocol;
-using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 
 namespace GXCompiler.LanguageServer;
 
@@ -20,7 +19,6 @@ public class Document(string source)
 public class Documents
 {
     private readonly ConcurrentDictionary<DocumentUri, Document> documents = [];
-    private readonly ConcurrentDictionary<DocumentUri, List<DocumentSymbol>> outlines = [];
 
     public Document Open(DocumentUri uri, string source)
     {
@@ -30,33 +28,19 @@ public class Documents
     public void Close(DocumentUri uri)
     {
         documents.TryRemove(uri, out _);
-        outlines.TryRemove(uri, out _);
     }
 
-    /// <summary>Finds an open file whose source code could be parsed.</summary>
-    public bool TryGetParsed(DocumentUri uri, [NotNullWhen(true)] out Document? document)
-    {
-        return documents.TryGetValue(uri, out document) && IsParsed(document);
-    }
-
-    /// <summary>During a syntax error, this is the last known outline, so that it does not flicker while typing.</summary>
-    public List<DocumentSymbol> GetOutline(DocumentUri uri)
-    {
-        if (TryGetParsed(uri, out Document? document))
-            return outlines[uri] = Outline.Create(document.Result);
-
-        return outlines.GetValueOrDefault(uri, []);
-    }
-
-    private static bool IsParsed(Document document)
+    /// <summary>Finds an open file that the compiler can check.</summary>
+    public bool TryGet(DocumentUri uri, [NotNullWhen(true)] out Document? document)
     {
         try
         {
-            return document.Result.Program is not null;
+            return documents.TryGetValue(uri, out document) && document.Result is not null;
         }
         catch (Exception)
         {
             // The document handler checks every document too, and logs this failure there.
+            document = null;
             return false;
         }
     }

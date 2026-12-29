@@ -9,9 +9,7 @@ public static class Outline
 {
     public static List<DocumentSymbol> Create(CheckResult result)
     {
-        if (result.Program is not ProgramNode program)
-            return [];
-
+        ProgramNode program = result.Program;
         List<DocumentSymbol> outline = [];
 
         foreach (DirectiveNode directive in program.Directives)

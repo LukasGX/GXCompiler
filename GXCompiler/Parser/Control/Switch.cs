@@ -12,12 +12,11 @@ public partial class Parser
         Advance();
 
         Expect(TokenType.LeftParen);
+        Note(Place.SwitchVariable);
         Token identifier = Expect(TokenType.Identifier);
         Expect(TokenType.RightParen);
 
-        Expect(TokenType.LeftBrace);
-        BlockNode body = ParseBlock();
-        Expect(TokenType.RightBrace);
+        BlockNode body = ParseBody();
 
         return new SwitchNode(
             ToIdentifier(identifier),
@@ -28,44 +27,22 @@ public partial class Parser
     private CaseNode ParseCaseStmnt()
     {
         Advance();
+        Note(Place.CaseValue);
 
-        Token vtk = Expect(TokenType.Literal, TokenType.Number, TokenType.BoolLiteral);
+        ExpressionNode value = Current.TokenType is TokenType.Literal or TokenType.Number or TokenType.BoolLiteral
+            ? ParseOperand()
+            : MissingExpression(
+                $"Expected {TokenType.Literal} or {TokenType.Number} or {TokenType.BoolLiteral}, got {Current.TokenType}",
+                MissingRange);
 
-        Expect(TokenType.LeftBrace);
-        BlockNode body = ParseBlock();
-        Expect(TokenType.RightBrace);
-
-        ExpressionNode xpn;
-
-        if (vtk.TokenType == TokenType.Literal)
-            xpn = new LiteralNode(vtk.Value);
-        else if (vtk.TokenType == TokenType.Number)
-            xpn = new NumberNode(vtk.Value);
-        else if (vtk.TokenType == TokenType.BoolLiteral)
-        {
-            if (!bool.TryParse(vtk.Value, out bool val))
-                throw new ParserException($"{vtk.Value} is not a valid bool literal", vtk.Range);
-
-            xpn = new BoolLiteralNode(val);
-        }
-        else
-            throw new ParserException($"Unexpected token: {vtk.TokenType}", vtk.Range);
-
-        xpn.Range = vtk.Range;
-
-        return new CaseNode(
-            xpn,
-            body
-        );
+        return new CaseNode(value, ParseBody());
     }
 
     private DefaultNode ParseDefaultStmnt()
     {
         Advance();
 
-        Expect(TokenType.LeftBrace);
-        BlockNode body = ParseBlock();
-        Expect(TokenType.RightBrace);
+        BlockNode body = ParseBody();
 
         return new DefaultNode(body);
     }

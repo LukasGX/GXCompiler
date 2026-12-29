@@ -85,9 +85,6 @@ public partial class CodeGenerator
                 GenerateVariableDeclaration(variableDeclaration);
                 break;
 
-            case CommentNode:
-                break;
-
             case OutNode outn:
                 GenerateOut(outn);
                 break;

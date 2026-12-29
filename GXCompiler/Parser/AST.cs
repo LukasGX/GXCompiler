@@ -32,6 +32,9 @@ public abstract class ExpressionNode : AstNode
 // Program
 public class ProgramNode : AstNode
 {
+    /// <summary>Parts of the source code could not be understood, so parts of the program may be missing.</summary>
+    public bool HasSyntaxErrors { get; set; }
+
     public EntrypointNode? Entrypoint = null;
     public List<ClassNode> Classes = [];
     public List<DirectiveNode> Directives = [];
@@ -82,6 +85,12 @@ public class ClassNode : StatementNode
 // Block
 public class BlockNode : StatementNode
 {
+    /// <summary>The source code ended before the closing brace.</summary>
+    public bool IsOpen { get; set; }
+
+    /// <summary>The position directly after the closing brace.</summary>
+    public Position? End { get; set; }
+
     public List<StatementNode> Statements { get; set; } = [];
 
     public override void Display(string indent = "", bool isLast = true)
@@ -97,8 +106,19 @@ public class BlockNode : StatementNode
     }
 }
 
-// Comments
-public class CommentNode : StatementNode {}
+// Syntax errors
+/// <summary>A statement that could not be read. It may be any statement, so nothing in it is certain.</summary>
+public class UnreadableNode(IdentifierNode? identifier, BlockNode? body) : StatementNode
+{
+    public IdentifierNode? Identifier = identifier;
+    public BlockNode? Body = body;
+}
+
+/// <summary>An expression of unknown type, because only its beginning or nothing of it could be read.</summary>
+public class UnreadableExpressionNode(ExpressionNode? beginning) : ExpressionNode
+{
+    public ExpressionNode? Beginning = beginning;
+}
 
 // Variable declaration
 public class VariableDeclarationNode(string type, string name, ExpressionNode expression) : StatementNode
@@ -456,6 +476,9 @@ public class ArrayNode(string type, ExpressionNode[] elements) : ExpressionNode
 {
     public string Type = type;
     public ExpressionNode[] Elements = elements;
+
+    /// <summary>False if the number of elements is not certain because of a syntax error.</summary>
+    public bool IsComplete { get; set; } = true;
 
     public override void Display(string indent = "", bool isLast = true)
     {

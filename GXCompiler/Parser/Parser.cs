@@ -15,7 +15,13 @@ public partial class Parser(List<Token> tks)
     private Token Advance()
     {
         Token token = Current;
-        position++;
+
+        // The error in the token would cause follow-on errors in the rest of the statement.
+        hasError |= token.IsBroken;
+
+        if (token.TokenType != TokenType.EOF)
+            position++;
+
         return token;
     }
 
@@ -44,28 +50,26 @@ public partial class Parser(List<Token> tks)
         return new IdentifierNode(token.Value) { Range = token.Range };
     }
 
+    /// <summary>If the token is missing, this is reported, and the parser continues as if it were there.</summary>
     private Token Expect(TokenType type)
     {
-        if (Current.TokenType != type)
-            throw new ParserException($"Expected {type}, got {Current.TokenType}", MissingRange);
+        if (Current.TokenType == type)
+            return Advance();
 
-        return Advance();
+        Report($"Expected {type}, got {Current.TokenType}", MissingRange);
+        return MissingToken(type);
     }
 
-    private Token Expect(TokenType firstType, params TokenType[] otherTypes)
-    {
-        if (Current.TokenType != firstType && !otherTypes.Contains(Current.TokenType))
-            throw new ParserException($"Expected {firstType} or {string.Join(" or ", otherTypes)}, got {Current.TokenType}", MissingRange);
-
-        return Advance();
-    }
-
+    /// <summary>Never fails. Everything that is wrong is in <see cref="Errors"/>.</summary>
     public ProgramNode Parse()
     {
         ProgramNode program = new();
+        bool hasReportedOutside = false;
 
         while (Current.TokenType != TokenType.EOF)
         {
+            hasError = false;
+
             switch (Current.TokenType)
             {
                 case TokenType.Comment:
@@ -81,17 +85,26 @@ public partial class Parser(List<Token> tks)
                 //     break;
 
                 case TokenType.Hashtag:
-                    program.Directives.Add(ParseDirective());
+                    if (ParseDirective() is DirectiveNode directive)
+                        program.Directives.Add(directive);
                     break;
 
                 default:
-                    throw new ParserException(
-                        $"Unexpected Token: {Current.TokenType}",
-                        Current.Range
-                    );
+                    // One closing brace too many would otherwise cause an error for everything after it.
+                    if (!hasReportedOutside)
+                        Report($"Unexpected Token: {Current.TokenType}", Current.Range);
+
+                    hasReportedOutside = true;
+
+                    while (Current.TokenType is not (TokenType.Entrypoint or TokenType.Hashtag or TokenType.EOF))
+                        Advance();
+
+                    Note(Place.Other);
+                    break;
             }
         }
 
+        Note(Place.OutsideOfEntrypoint);
         return program;
     }
 
@@ -100,13 +113,13 @@ public partial class Parser(List<Token> tks)
         Token keyword = Expect(TokenType.Entrypoint);
         Expect(TokenType.LeftParen);
         Expect(TokenType.RightParen);
-        Expect(TokenType.LeftBrace);
+        BlockNode body = ParseBody();
 
-        BlockNode body = ParseBlock();
-
-        Token close = Expect(TokenType.RightBrace);
-
-        return new EntrypointNode(body) { Range = keyword.Range, FullRange = Join(keyword.Range, close.Range) };
+        return new EntrypointNode(body)
+        {
+            Range = keyword.Range,
+            FullRange = new Range(keyword.Position, body.End ?? keyword.Range.End)
+        };
     }
 
     private BlockNode ParseBlock()
@@ -116,35 +129,45 @@ public partial class Parser(List<Token> tks)
         while (Current.TokenType != TokenType.RightBrace &&
                Current.TokenType != TokenType.EOF)
         {
-            StatementNode statement = ParseStatement();
-
-            if (statement is CommentNode)
-                continue;
+            if (Current.TokenType == TokenType.Comment)
+                Advance();
             else
-                block.Statements.Add(statement);
+                ParseStatement(block.Statements);
         }
 
+        Note(Place.Statement);
         return block;
     }
 
-    private StatementNode ParseStatement()
+    /// <summary>Always moves forward, also if the statement cannot be read.</summary>
+    private void ParseStatement(List<StatementNode> statements)
     {
-        Range start = Current.Range;
+        bool outerHasError = hasError;
+        hasError = false;
+
+        int start = position;
+        Range range = Current.Range;
         StatementNode statement = ParseStatementContent();
-        statement.Range = start;
-        return statement;
+        statement.Range = range;
+        statements.Add(statement);
+
+        if (hasError)
+        {
+            SkipStatement(start);
+
+            // The body of something unknown, such as a keyword with a typing error.
+            if (Current.TokenType == TokenType.LeftBrace)
+                statements.Add(new UnreadableNode(null, ParseBody()) { Range = range });
+        }
+
+        hasError = outerHasError;
     }
 
     private StatementNode ParseStatementContent()
     {
         TokenType t = Current.TokenType;
 
-        if (t == TokenType.Comment)
-        {
-            Advance();
-            return new CommentNode();
-        }
-        else if (t == TokenType.Out)
+        if (t == TokenType.Out)
             return ParseOutStmnt();
         else if (t == TokenType.Shout)
             return ParseShoutStmnt();
@@ -175,6 +198,7 @@ public partial class Parser(List<Token> tks)
         else if (t == TokenType.Break)
             return ParseBreakStmnt();
 
-        throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Range);
+        Report($"Unexpected token: {Current.TokenType}", Current.Range);
+        return new UnreadableNode(null, null);
     }
 }

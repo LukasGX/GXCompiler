@@ -19,5 +19,5 @@
 			"end": "^\\s*///\\s*$"
 		}
 	},
-	"wordPattern": "[a-zA-Z_][a-zA-Z0-9_]*"
+	"wordPattern": { "pattern": "[\\p{L}_][\\p{L}\\p{Nd}_]*", "flags": "u" }
 }

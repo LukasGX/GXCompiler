@@ -111,21 +111,6 @@ public class VariablesTests
     }
 
     [Fact]
-    public void Outline_survives_a_syntax_error()
-    {
-        Documents documents = new();
-        documents.Open("file:///a.gxc", "entrypoint() { int a = 1; }");
-        Assert.Single(documents.GetOutline("file:///a.gxc"));
-
-        documents.Open("file:///a.gxc", "entrypoint() { int a = ; }");
-        Assert.Single(documents.GetOutline("file:///a.gxc"));
-        Assert.False(documents.TryGetParsed("file:///a.gxc", out _));
-
-        documents.Close("file:///a.gxc");
-        Assert.Empty(documents.GetOutline("file:///a.gxc"));
-    }
-
-    [Fact]
     public void Incomplete_code_never_breaks_the_features()
     {
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "feature-tour.gxc"));

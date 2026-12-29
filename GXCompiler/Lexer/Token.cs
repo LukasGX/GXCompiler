@@ -87,5 +87,8 @@ public class Token(TokenType tokenType, string value, int line, int column)
     /// <summary>The position directly after the token.</summary>
     public Position? End;
 
+    /// <summary>An error directly before or in the token is already reported.</summary>
+    public bool IsBroken;
+
     public Range Range => new(Position, End ?? Position);
 }

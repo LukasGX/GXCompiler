@@ -12,14 +12,17 @@ public partial class Parser
     private ExpressionNode ParseExpression(TokenType stop, string emptyMessage)
     {
         if (Current.TokenType == stop)
-            throw new ParserException(emptyMessage, MissingRange);
+            return MissingExpression(emptyMessage, MissingRange);
 
         return ParseExpression();
     }
 
     private ExpressionNode ParseExpression()
     {
-        return ParseLeftAssociative(ParseAnd, TokenType.Or, TokenType.Xor);
+        ExpressionNode expression = ParseLeftAssociative(ParseAnd, TokenType.Or, TokenType.Xor);
+        Note(Place.AfterValue);
+
+        return IsCutOff() ? new UnreadableExpressionNode(expression) { Range = expression.FullRange } : expression;
     }
 
     private ExpressionNode ParseAnd()
@@ -98,6 +101,12 @@ public partial class Parser
 
     private ExpressionNode ParseOperand()
     {
+        Note(Place.Expression);
+
+        if (Current.TokenType is not (TokenType.Literal or TokenType.Number or TokenType.BoolLiteral
+            or TokenType.Identifier or TokenType.LeftParen))
+            return MissingExpression($"Unexpected token: {Current.TokenType}", Current.Range);
+
         Token tk = Advance();
 
         switch (tk.TokenType)
@@ -114,21 +123,28 @@ public partial class Parser
 
                 Advance();
                 ExpressionNode index = ParseExpression(TokenType.RightBracket, "Array index cannot be empty");
-                Token bracket = Expect(TokenType.RightBracket);
+
+                // Without the bracket, the index may contain what should follow it.
+                if (Current.TokenType != TokenType.RightBracket)
+                {
+                    Expect(TokenType.RightBracket);
+                    index = new UnreadableExpressionNode(index) { Range = index.FullRange };
+                    ArrayAccessNode access = new(identifier, index) { Range = tk.Range };
+                    return new UnreadableExpressionNode(access) { Range = tk.Range };
+                }
+
+                Token bracket = Advance();
                 return new ArrayAccessNode(identifier, index)
                 {
                     Range = tk.Range,
                     FullRange = Join(tk.Range, bracket.Range)
                 };
 
-            case TokenType.LeftParen:
+            default:
                 ExpressionNode inner = ParseExpression();
                 Token paren = Expect(TokenType.RightParen);
                 inner.FullRange = Join(tk.Range, paren.Range);
                 return inner;
-
-            default:
-                throw new ParserException($"Unexpected token: {tk.TokenType}", tk.Range);
         }
     }
 

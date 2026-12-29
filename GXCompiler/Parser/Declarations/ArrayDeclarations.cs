@@ -9,10 +9,11 @@ public partial class Parser
         Expect(TokenType.LeftBracket);
         Expect(TokenType.RightBracket);
 
-        Token identifier = Expect(TokenType.Identifier);
+        string arrayType = type;
+        Token identifier = ParseNewName(ref type);
         Expect(TokenType.Assign);
 
-        ArrayNode array = ParseArray(type);
+        ArrayNode array = ParseArray(arrayType);
         Expect(TokenType.Semicolon);
 
         return new VariableDeclarationNode(type, identifier.Value, array) { NameRange = identifier.Range };
@@ -31,18 +32,34 @@ public partial class Parser
         while (Current.TokenType != TokenType.RightBracket && Current.TokenType != TokenType.EOF)
         {
             if (expectElement)
-                nodes.Add(ParseExpression());
+            {
+                int start = position;
+                ExpressionNode element = ParseExpression();
+
+                // Nothing here can be an element.
+                if (position == start)
+                    break;
+
+                nodes.Add(element);
+            }
             else
                 Expect(TokenType.Comma);
 
             expectElement = !expectElement;
         }
 
-        if (nodes.Count > 0 && expectElement)
-            throw new ParserException("Expected RightBracket, got Comma", tokens[position - 1].Range);
+        if (expectElement)
+            Note(Place.Expression);
+
+        if (nodes.Count > 0 && expectElement && Current.TokenType == TokenType.RightBracket)
+            Report("Expected RightBracket, got Comma", tokens[position - 1].Range);
 
         Token close = Expect(TokenType.RightBracket);
 
-        return new ArrayNode(type, [.. nodes]) { Range = Join(open.Range, close.Range) };
+        return new ArrayNode(type, [.. nodes])
+        {
+            Range = Join(open.Range, close.Range),
+            IsComplete = !hasError
+        };
     }
 }

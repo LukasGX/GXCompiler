@@ -11,7 +11,7 @@ namespace GXCompiler.LanguageServer;
 
 /// <summary>
 /// Answers the requests of the editor about open files.
-/// Without a variable at the cursor, or during a syntax error, there is no result.
+/// Without a variable at the cursor, there is no result.
 /// </summary>
 public class Features(Documents documents)
 {
@@ -39,17 +39,32 @@ public class Features(Documents documents)
             (_, _) => new RenameRegistrationOptions { DocumentSelector = Selector, PrepareProvider = true });
         options.OnDocumentSymbol(
             (request, _) => Task.FromResult<SymbolInformationOrDocumentSymbolContainer?>(
-                new(documents.GetOutline(request.TextDocument.Uri).Select(SymbolInformationOrDocumentSymbol.Create))),
+                new(GetOutline(request.TextDocument.Uri).Select(SymbolInformationOrDocumentSymbol.Create))),
             (_, _) => new DocumentSymbolRegistrationOptions { DocumentSelector = Selector });
+        options.OnCompletion(
+            (request, _) => Task.FromResult(new CompletionList(Complete(request))),
+            (_, _) => new CompletionRegistrationOptions { DocumentSelector = Selector, TriggerCharacters = new Container<string>("#") });
     }
 
     private (Document Document, Symbol Variable, Range Name)? Find(DocumentUri uri, LspPosition position)
     {
-        if (documents.TryGetParsed(uri, out Document? document) &&
+        if (documents.TryGet(uri, out Document? document) &&
             Variables.Find(document.Result, Convert.FromLsp(position)) is var (variable, name))
             return (document, variable, name);
 
         return null;
+    }
+
+    private List<DocumentSymbol> GetOutline(DocumentUri uri)
+    {
+        return documents.TryGet(uri, out Document? document) ? Outline.Create(document.Result) : [];
+    }
+
+    private List<CompletionItem> Complete(CompletionParams request)
+    {
+        return documents.TryGet(request.TextDocument.Uri, out Document? document)
+            ? Completion.Create(document, Convert.FromLsp(request.Position))
+            : [];
     }
 
     private Hover? Hover(HoverParams request)
@@ -103,7 +118,14 @@ public class Features(Documents documents)
 
     private RangeOrPlaceholderRange? PrepareRename(PrepareRenameParams request)
     {
-        return Find(request.TextDocument.Uri, request.Position) is var (_, _, name) ? new RangeOrPlaceholderRange(Convert.ToLsp(name)) : null;
+        if (Find(request.TextDocument.Uri, request.Position) is not var (document, _, name))
+            return null;
+
+        return Explain(() =>
+        {
+            Renaming.CheckIsPossible(document.Result);
+            return new RangeOrPlaceholderRange(Convert.ToLsp(name));
+        });
     }
 
     private WorkspaceEdit? Rename(RenameParams request)
@@ -111,7 +133,7 @@ public class Features(Documents documents)
         if (Find(request.TextDocument.Uri, request.Position) is not var (document, variable, _))
             return null;
 
-        try
+        return Explain(() =>
         {
             List<Edit> edits = Renaming.Rename(document.Source, document.Result, variable, request.NewName);
 
@@ -126,10 +148,18 @@ public class Features(Documents documents)
                     })
                 }
             };
+        });
+    }
+
+    /// <summary>If renaming is refused, the editor shows the reason to the user.</summary>
+    private static T Explain<T>(Func<T> rename)
+    {
+        try
+        {
+            return rename();
         }
         catch (RenameException e)
         {
-            // The editor shows the message to the user.
             throw new RpcErrorException(ErrorCodes.RequestFailed, null!, e.Message);
         }
     }

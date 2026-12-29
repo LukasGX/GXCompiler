@@ -27,7 +27,8 @@ public partial class Parser
             Expect(TokenType.Plus);
             Expect(TokenType.Semicolon);
 
-            return new IncrementNode(ifn);
+            // Without the second symbol, it could have been anything.
+            return hasError ? new UnreadableNode(ifn, null) : new IncrementNode(ifn);
         }
         else if (Current.TokenType == TokenType.Minus)
         {
@@ -35,7 +36,8 @@ public partial class Parser
             Expect(TokenType.Minus);
             Expect(TokenType.Semicolon);
 
-            return new DecrementNode(ifn);
+            // Without the second symbol, it could have been anything.
+            return hasError ? new UnreadableNode(ifn, null) : new DecrementNode(ifn);
         }
         else if (Current.TokenType == TokenType.Assign)
         {
@@ -67,7 +69,8 @@ public partial class Parser
             Expect(TokenType.PowerAssign);
             return new PowerAssignNode(ifn, ParseAssignValue());
         }
-        else
-            throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Range);
+
+        Report($"Unexpected token: {Current.TokenType}", Current.Range);
+        return new UnreadableNode(ifn, null);
     }
 }

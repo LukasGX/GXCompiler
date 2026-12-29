@@ -13,11 +13,26 @@ public class Validator
     private Scope CurrentScope = new();
     private string? Namespace = null;
     private int LoopDepth = 0;
+
+    /// <summary>Above zero inside of a statement that could not be read. What is missing there is a follow-on error.</summary>
+    private int UnreadableDepth = 0;
+
+    /// <summary>
+    /// Above zero inside of a block without a closing brace. Nobody knows where it should have ended,
+    /// so it is not certain which statements and variables belong to it.
+    /// </summary>
+    private int OpenDepth = 0;
+
+    /// <summary>Whether only the beginning of the current expression could be read, so its types are not certain.</summary>
+    private bool IsExpressionCutOff = false;
     private string SwitchType = "";
     private readonly List<ValidatorSubException> Errors = [];
 
     /// <summary>Every declared variable, in source order. Also complete if there are errors.</summary>
     public List<Symbol> Symbols { get; } = [];
+
+    /// <summary>The innermost block that was still open when the source code ended.</summary>
+    public OpenBlock? OpenBlock { get; private set; }
 
     public void Val(AstNode node)
     {
@@ -31,7 +46,8 @@ public class Validator
 
     private void Report(string message, Range? range)
     {
-        Errors.Add(new ValidatorSubException(message, range));
+        if (!IsExpressionCutOff)
+            Errors.Add(new ValidatorSubException(message, range));
     }
 
     private void Declare(Symbol symbol)
@@ -46,7 +62,10 @@ public class Validator
         Symbol? symbol = CurrentScope.Lookup(identifier.Name);
 
         if (symbol is null)
-            Report($"Unknown identifier '{identifier.Name}'.", identifier.Range);
+        {
+            if (identifier.Name != "" && UnreadableDepth == 0 && !CurrentScope.CanHaveUnknown)
+                Errors.Add(new ValidatorSubException($"Unknown identifier '{identifier.Name}'.", identifier.Range));
+        }
         else if (identifier.Range is Range range)
             symbol.References.Add(range);
 
@@ -84,7 +103,8 @@ public class Validator
                 ValidateVariableDeclaration(declaration);
                 break;
 
-            case CommentNode:
+            case UnreadableNode unreadable:
+                ValidateUnreadable(unreadable);
                 break;
 
             case DirectiveNode directive:
@@ -193,7 +213,9 @@ public class Validator
 
         if (node.Entrypoint is null)
         {
-            Report("No entrypoint found.", null);
+            if (!node.HasSyntaxErrors)
+                Report("No entrypoint found.", null);
+
             return;
         }
 
@@ -209,14 +231,21 @@ public class Validator
     {
         EnterScope();
 
+        if (node.IsOpen)
+            OpenDepth++;
+
         try
         {
             StatementNode? prev = null;
 
             foreach (StatementNode st in node.Statements)
             {
-                if (st is ElseIfNode or ElseNode &&
-                    prev is not (IfNode or ElseIfNode))
+                if (st is UnreadableNode || UnreadableDepth > 0 || OpenDepth > 0)
+                {
+                    // It is unknown which statements belong here.
+                }
+                else if (st is ElseIfNode or ElseNode &&
+                    prev is not (IfNode or ElseIfNode or UnreadableNode))
                 {
                     string kind = st is ElseNode ? "else" : "else if";
                     Report($"Orphaned {kind} statement.", st.Range);
@@ -240,19 +269,41 @@ public class Validator
 
                 Validate(st);
 
-                if (st is not CommentNode)
-                    prev = st;
+                prev = st;
             }
         }
         finally
         {
+            if (node.IsOpen)
+            {
+                OpenDepth--;
+                OpenBlock ??= new OpenBlock(
+                    CurrentScope.Visible(),
+                    node.Statements.LastOrDefault(),
+                    LoopDepth > 0,
+                    parentType == typeof(SwitchNode) ? SwitchType : null);
+            }
+
             ExitScope();
         }
     }
 
+    private void ValidateUnreadable(UnreadableNode node)
+    {
+        UnreadableDepth++;
+
+        if (node.Identifier is not null)
+            CheckExpression(node.Identifier);
+
+        if (node.Body is not null)
+            ValidateBlock(node.Body, typeof(UnreadableNode));
+
+        UnreadableDepth--;
+    }
+
     private void ValidateVariableDeclaration(VariableDeclarationNode node)
     {
-        if (CurrentScope.Lookup(node.Name) is not null)
+        if (node.Name != "" && OpenDepth == 0 && CurrentScope.Lookup(node.Name) is not null)
             Report($"Variable {node.Name} already exists.", node.NameRange);
 
         if (node.Value is not null)
@@ -263,7 +314,13 @@ public class Validator
                 Report($"Cannot assign {valueType} to {node.Type}.", node.Value.FullRange);
         }
 
-        int? length = node.Value is ArrayNode arn ? arn.Elements.Length : null;
+        int? length = node.Value is ArrayNode { IsComplete: true } arn ? arn.Elements.Length : null;
+
+        if (node.Name == "")
+        {
+            CurrentScope.HasUnnamedVariable = true;
+            return;
+        }
 
         Declare(new Symbol(node.Name, node.Type, length) { NameRange = node.NameRange });
     }
@@ -409,10 +466,12 @@ public class Validator
         EnterScope();
         LoopDepth++;
 
-        if (output is not null)
+        if (output?.Name == "")
+            CurrentScope.HasUnnamedVariable = true;
+        else if (output is not null)
         {
             // An output variable that is not written in the source code has no range of its own.
-            if (CurrentScope.Lookup(output.Name) is not null)
+            if (OpenDepth == 0 && CurrentScope.Lookup(output.Name) is not null)
                 Report($"Variable {output.Name} already exists.", output.Range ?? loop.Range);
 
             Declare(new Symbol(output.Name, outputType) { NameRange = output.Range, Loop = loop });
@@ -570,7 +629,8 @@ public class Validator
         {
             string type = CheckExpression(xpn);
 
-            if (!IsAssignable(type, node.Type[..^2]))
+            // Without a comma, for example, an element may only be a part of what was meant.
+            if (node.IsComplete && !IsAssignable(type, node.Type[..^2]))
                 Report($"{type} cannot be inserted into {node.Type}", xpn.FullRange);
         }
     }
@@ -617,6 +677,16 @@ public class Validator
 
             case ArrayAccessNode arrayAccess:
                 return CheckArrayAccess(arrayAccess);
+
+            case UnreadableExpressionNode unreadable:
+                bool outer = IsExpressionCutOff;
+                IsExpressionCutOff = true;
+
+                if (unreadable.Beginning is not null)
+                    CheckExpression(unreadable.Beginning);
+
+                IsExpressionCutOff = outer;
+                return "";
 
             case UnaryExpressionNode unary:
                 return unary.Type = CheckUnary(unary);

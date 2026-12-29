@@ -45,9 +45,27 @@ public class Lexer()
         ["xor"] = TokenType.Xor
     };
 
+    /// <summary>The errors of the last source code. The tokens around them are still usable.</summary>
+    public List<SourceError> Errors { get; } = [];
+
     public List<Token> Lex(string source)
     {
+        // One missing quote makes every later quote open instead of close, or the other way round, so it is
+        // noticed at the end of the file. The first string that runs over a line break is probably the unclosed one.
+        return Lex(source, null, out int unclosedString) ?? Lex(source, unclosedString, out _)!;
+    }
+
+    /// <summary>
+    /// Returns null if a string is not closed and it is not known yet which one.
+    /// A string that is known to be unclosed ends at the end of its line.
+    /// </summary>
+    private List<Token>? Lex(string source, int? knownUnclosed, out int unclosedString)
+    {
+        Errors.Clear();
+        unclosedString = -1;
+
         List<Token> tokens = [];
+        List<int> brokenTokens = [];
 
         int line = 1;
         int column = 1;
@@ -81,6 +99,14 @@ public class Lexer()
                 tokens[^1].End ??= start;
 
             char c = source[i];
+
+            void SkipUnknown()
+            {
+                int length = char.IsSurrogatePair(source, i) ? 2 : 1;
+                Report($"Unknown character: {source.Substring(i, length)}", new Range(start, length));
+                brokenTokens.Add(tokens.Count);
+                i += length;
+            }
 
             if (char.IsWhiteSpace(c))
             {
@@ -130,44 +156,35 @@ public class Lexer()
 
             if (c == '"')
             {
-                string value = "";
-                int backslashCount = 0;
-                bool closed = false;
+                int open = i;
+                bool closed = ReadString(source, ref i, open == knownUnclosed, out string value, out List<int> unknownEscapes);
 
-                i++;
+                if (unclosedString < 0 && (!closed || value.Contains('\n')))
+                    unclosedString = open;
 
-                while (i < source.Length)
+                if (!closed && knownUnclosed is null)
+                    return null;
+
+                if (!closed && open != knownUnclosed)
                 {
-                    char current = source[i];
-
-                    if (current == '"' && backslashCount % 2 == 0)
-                    {
-                        closed = true;
-                        i++;
-                        break;
-                    }
-
-                    if (backslashCount % 2 == 1 && current is not ('"' or '\\' or 'n' or 't'))
-                        throw new LexerException($"Unknown escape sequence: \\{current}", new Range(MoveTo(i - 1), 2));
-
-                    value += current;
-
-                    if (current == '\\')
-                        backslashCount++;
-                    else
-                        backslashCount = 0;
-
-                    i++;
+                    i = open;
+                    ReadString(source, ref i, true, out value, out unknownEscapes);
                 }
 
+                foreach (int escape in unknownEscapes)
+                    Report($"Unknown escape sequence: {source.Substring(escape, 2)}", new Range(MoveTo(escape), 2));
+
                 if (!closed)
-                    throw new LexerException("Unterminated string literal", new Range(start, 1));
+                {
+                    Report("Unterminated string literal", new Range(start, 1));
+                    brokenTokens.Add(tokens.Count);
+                }
 
                 tokens.Add(new Token(
                     TokenType.Literal,
                     value,
-                    line,
-                    column
+                    start.Line,
+                    start.Column
                 ));
                 continue;
             }
@@ -214,10 +231,16 @@ public class Lexer()
                             i++;
                         }
 
-                        if (!closed)
-                            throw new LexerException("Unterminated multi-line comment", new Range(start, 3));
+                        if (closed)
+                            value = value[..^2];
+                        else
+                        {
+                            Report("Unterminated multi-line comment", new Range(start, 3));
 
-                        value = value[..^2];
+                            // The rest of the file is missing, so everything the end lacks is a follow-on error.
+                            brokenTokens.Add(tokens.Count);
+                            brokenTokens.Add(tokens.Count + 1);
+                        }
 
                         tokens.Add(new Token(
                             TokenType.Comment,
@@ -450,7 +473,10 @@ public class Lexer()
                     continue;
                 }
                 else
-                    throw new LexerException($"Unknown character: {c}", new Range(start, 1));
+                {
+                    SkipUnknown();
+                    continue;
+                }
             }
 
             if (c == '|')
@@ -592,7 +618,8 @@ public class Lexer()
                     break;
 
                 default:
-                    throw new LexerException($"Unknown character: {c}", new Range(start, 1));
+                    SkipUnknown();
+                    break;
             }
         }
 
@@ -608,10 +635,55 @@ public class Lexer()
             column
         ));
 
+        foreach (int broken in brokenTokens)
+            tokens[broken].IsBroken = true;
+
         return tokens;
     }
 
-    private static string ReadNumber(string source, ref int i, Position start)
+    private void Report(string message, Range range)
+    {
+        Errors.Add(new SourceError(message, range));
+    }
+
+    /// <summary>Reads a string and returns whether it is closed.</summary>
+    private static bool ReadString(
+        string source, ref int i, bool endsAtLine, out string value, out List<int> unknownEscapes)
+    {
+        int start = ++i;
+        int backslashCount = 0;
+        bool closed = false;
+        unknownEscapes = [];
+
+        for (; i < source.Length; i++)
+        {
+            char current = source[i];
+
+            if (current == '"' && backslashCount % 2 == 0)
+            {
+                closed = true;
+                break;
+            }
+
+            if (endsAtLine && current is ('\r' or '\n'))
+                break;
+
+            if (backslashCount % 2 == 1 && current is not ('"' or '\\' or 'n' or 't'))
+                unknownEscapes.Add(i - 1);
+
+            backslashCount = current == '\\' ? backslashCount + 1 : 0;
+        }
+
+        value = source[start..i];
+
+        if (closed)
+            i++;
+
+        return closed;
+    }
+
+    /// <summary>Everything from a second dot on is reported and left out.</summary>
+    private string ReadNumber(string source, ref int i, Position start)
     {
         string number = "";
 
@@ -619,13 +691,12 @@ public class Lexer()
 
         while (i < source.Length && (char.IsDigit(source[i]) || source[i] == '.'))
         {
-            if (source[i] == '.')
-                dots++;
+            if (source[i] == '.' && ++dots == 2)
+                Report("Unknown character .", new Range(start with { Column = start.Column + number.Length }, 1));
 
-            if (dots > 1)
-                throw new LexerException("Unknown character .", new Range(start with { Column = start.Column + number.Length }, 1));
+            if (dots < 2)
+                number += source[i];
 
-            number += source[i];
             i++;
         }
 

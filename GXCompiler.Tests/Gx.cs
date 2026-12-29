@@ -11,9 +11,37 @@ internal static class Gx
     /// <summary>Wraps statements in an entrypoint.</summary>
     public static string InEntrypoint(string body) => $"entrypoint() {{\n{body}\n}}";
 
-    public static List<Token> Lex(string source) => new Lexer().Lex(source);
+    /// <summary>Returns the tokens of source code without errors.</summary>
+    public static List<Token> Lex(string source)
+    {
+        Lexer lexer = new();
+        List<Token> tokens = lexer.Lex(source);
+        Assert.Empty(lexer.Errors);
+        return tokens;
+    }
 
-    public static ProgramNode Parse(string source) => new Parser(Lex(source)).Parse();
+    /// <summary>Parses source code without syntax errors.</summary>
+    public static ProgramNode Parse(string source)
+    {
+        Parser parser = new(Lex(source));
+        ProgramNode program = parser.Parse();
+        Assert.Empty(parser.Errors);
+        return program;
+    }
+
+    public static List<SourceError> LexerErrors(string source)
+    {
+        Lexer lexer = new();
+        lexer.Lex(source);
+        return lexer.Errors;
+    }
+
+    public static List<SourceError> ParserErrors(string source)
+    {
+        Parser parser = new(new Lexer().Lex(source));
+        parser.Parse();
+        return parser.Errors;
+    }
 
     /// <summary>Parses statements placed inside an entrypoint.</summary>
     public static List<StatementNode> ParseBody(string body) =>

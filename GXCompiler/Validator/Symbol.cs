@@ -20,11 +20,22 @@ public class Symbol(string name, string type, int? length = null)
     public List<Range> References { get; } = [];
 }
 
+/// <summary>
+/// A block without a closing brace, as it was at its end.
+/// The switch type is only set directly inside of a switch, and is empty if it is unknown.
+/// </summary>
+public record OpenBlock(IReadOnlyList<Symbol> Variables, StatementNode? LastStatement, bool IsInLoop, string? SwitchType);
+
 public class Scope(Scope? parent = null)
 {
     public Scope? Parent { get; } = parent;
     public List<Scope> ChildScopes { get; } = [];
     public Dictionary<string, Symbol> Symbols { get; } = [];
+
+    /// <summary>A variable is declared here whose name is missing, so any unknown name could be the one.</summary>
+    public bool HasUnnamedVariable { get; set; }
+
+    public bool CanHaveUnknown => HasUnnamedVariable || Parent?.CanHaveUnknown == true;
 
     public Scope CreateChildScope()
     {
@@ -40,6 +51,9 @@ public class Scope(Scope? parent = null)
 
         return Parent?.Lookup(name);
     }
+
+    /// <summary>Every variable that can be used here, the innermost first.</summary>
+    public List<Symbol> Visible() => [.. Symbols.Values, .. Parent?.Visible() ?? []];
 
     public bool Declare(Symbol symbol)
     {

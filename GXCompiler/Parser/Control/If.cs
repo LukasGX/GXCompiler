@@ -21,10 +21,7 @@ public partial class Parser
         ExpressionNode condition = ParseCondition();
 
         Expect(TokenType.RightParen);
-        Expect(TokenType.LeftBrace);
-
-        BlockNode body = ParseBlock();
-        Expect(TokenType.RightBrace);
+        BlockNode body = ParseBody();
 
         return new IfNode(
             condition,
@@ -35,6 +32,7 @@ public partial class Parser
     private StatementNode ParseElseStmnt()
     {
         Advance();
+        Note(Place.AfterElse);
 
         if (Current.TokenType == TokenType.If)
         {
@@ -47,9 +45,7 @@ public partial class Parser
         }
         else
         {
-            Expect(TokenType.LeftBrace);
-            BlockNode body = ParseBlock();
-            Expect(TokenType.RightBrace);
+            BlockNode body = ParseBody();
 
             return new ElseNode(body);
         }

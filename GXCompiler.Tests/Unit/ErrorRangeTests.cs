@@ -19,7 +19,7 @@ public class ErrorRangeTests
     public void Lexer_errors(string marked)
     {
         AssertRanges(marked, source =>
-            [Assert.Throws<LexerException>(() => Gx.Lex(source)).Range]);
+            [.. Gx.LexerErrors(source).Select(error => error.Range)]);
     }
 
     [Theory]
@@ -42,7 +42,7 @@ public class ErrorRangeTests
     public void Parser_errors(string marked)
     {
         AssertRanges(Gx.InEntrypoint(marked), source =>
-            [Assert.Throws<ParserException>(() => Gx.Parse(source)).Range]);
+            [.. Gx.ParserErrors(source).Select(error => error.Range)]);
     }
 
     [Theory]
@@ -51,7 +51,7 @@ public class ErrorRangeTests
     public void Parser_errors_outside_of_statements(string marked)
     {
         AssertRanges(marked, source =>
-            [Assert.Throws<ParserException>(() => Gx.Parse(source)).Range]);
+            [.. Gx.ParserErrors(source).Select(error => error.Range)]);
     }
 
     [Theory]

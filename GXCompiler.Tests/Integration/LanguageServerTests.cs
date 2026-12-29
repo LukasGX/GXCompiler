@@ -113,11 +113,20 @@ public class LanguageServerTests
             JsonNode refused = await Ask("textDocument/rename", new { newName = "while" });
             Assert.Equal("'while' is not a valid variable name.", (string?)refused["error"]!["message"]);
 
-            // During a syntax error, only the outline still answers.
+            JsonNode suggestions = (await Ask("textDocument/completion"))["result"]!;
+            suggestions = suggestions is JsonArray ? suggestions : suggestions["items"]!;
+            Assert.Equal(["n", "true", "false"], suggestions.AsArray().Select(item => (string?)item!["label"]));
+
+            // During a syntax error, only renaming is refused.
             await SendChange(input, 3, "entrypoint() { int n = ;\nout n; }");
-            Assert.Null((await Ask("textDocument/hover"))["result"]);
-            Assert.Null((await Ask("textDocument/prepareRename"))["result"]);
-            Assert.NotEmpty((await Ask("textDocument/documentSymbol"))["result"]!.AsArray());
+            Assert.NotNull((await Ask("textDocument/hover"))["result"]);
+
+            foreach (JsonNode answer in new[]
+            {
+                await Ask("textDocument/prepareRename"),
+                await Ask("textDocument/rename", new { newName = "sum" })
+            })
+                Assert.Equal("Fix the syntax errors first.", (string?)answer["error"]!["message"]);
         }
         finally
         {
