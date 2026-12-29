@@ -90,7 +90,6 @@ These features are not supported yet, but will be implemented eventually:
 - Array and string length
 - User input
 - Explicit type conversion
-- Error messages with source positions
 - A command line interface
 
 ## Development

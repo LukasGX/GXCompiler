@@ -21,7 +21,7 @@ public partial class Parser
         {
             Expect(TokenType.Pipe);
             Token identifier = Expect(TokenType.Identifier);
-            output = new IdentifierNode(identifier.Value);
+            output = ToIdentifier(identifier);
         }
 
         Expect(TokenType.RightParen);
@@ -46,7 +46,7 @@ public partial class Parser
         {
             Expect(TokenType.Pipe);
             Token identifier = Expect(TokenType.Identifier);
-            output = new IdentifierNode(identifier.Value);
+            output = ToIdentifier(identifier);
         }
 
         Expect(TokenType.RightParen);
@@ -56,7 +56,7 @@ public partial class Parser
         Expect(TokenType.RightBrace);
 
         return new IterateNode(
-            new IdentifierNode(arrIdentifier.Value),
+            ToIdentifier(arrIdentifier),
             output,
             body
         );

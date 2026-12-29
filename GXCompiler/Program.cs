@@ -6,50 +6,36 @@ using GXCompiler.GXValidator;
 namespace GXCompiler;
 
 public static class Program {
+	private const string SourceFile = "program.gxc";
+
 	public static int Main(string[] args) {
+		string source = File.ReadAllText(SourceFile);
+
 		try {
-			Compile();
+			Compile(source);
 			return 0;
 		}
-		catch (LexerException e)
-		{
-			PrintError($"Error from lexing: {e.Message}.");
-		}
-		catch (ParserException e)
-		{
-			PrintError($"Error from parsing: {e.Message}.");
-		}
 		catch (ValidatorException e) {
-			PrintError($"Error{(e.Errors.Count > 1 ? "s" : "")} from validating:");
-			PrintErrors(e.Errors);
+			foreach (ValidatorSubException error in e.Errors)
+				PrintError(source, error.Message, error.Position);
 		}
-		catch (CodeGeneratorException e) {
-			PrintError($"Error from code generating: {e.Message}.");
+		catch (CompilerException e) {
+			PrintError(source, e.Message, e.Position);
 		}
 
 		return 1;
 	}
 
-	private static void PrintErrors(IEnumerable<Exception> errors) {
+	private static void PrintError(string source, string message, Position? position) {
 		Console.ForegroundColor = ConsoleColor.Red;
-		foreach (Exception e in errors)
-			Console.Error.WriteLine("\t" + e.Message);
+		Console.Error.WriteLine(ErrorFormat.Format(SourceFile, source, message, position));
 		Console.ResetColor();
 	}
 
-	private static void PrintError(string msg)
-	{
-		Console.ForegroundColor = ConsoleColor.Red;
-			Console.Error.WriteLine(msg);
-		Console.ResetColor();
-	}
-
-	private static void Compile() {
-        string content = File.ReadAllText("program.gxc");
-
+	private static void Compile(string source) {
 		Lexer lexer = new();
 
-		List<Token> tokens = lexer.Lex(content);
+		List<Token> tokens = lexer.Lex(source);
 		
 		Parser parser = new(tokens);
 

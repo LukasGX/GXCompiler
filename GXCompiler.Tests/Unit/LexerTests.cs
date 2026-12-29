@@ -177,8 +177,21 @@ public class LexerTests
         List<Token> tokens = Gx.Lex("int x;\n  out x;");
 
         Assert.Equal(
-            [(1, 0), (1, 4), (1, 5), (2, 2), (2, 6), (2, 7), (2, 8)],
+            [(1, 1), (1, 5), (1, 6), (2, 3), (2, 7), (2, 8), (2, 9)],
             tokens.Select(t => (t.Line, t.Column)));
+    }
+
+    [Theory]
+    [InlineData("/// a\nb /// out", 2, 7)]
+    [InlineData("/// a /// out", 1, 11)]
+    [InlineData("// a\r\nout", 2, 1)]
+    [InlineData("\"a\nb\" out", 2, 4)]
+    [InlineData("\tout", 1, 2)]
+    [InlineData("-12 out", 1, 5)]
+    public void Position_after_other_tokens(string source, int line, int column)
+    {
+        Token token = Gx.Lex(source).Single(t => t.TokenType == TokenType.Out);
+        Assert.Equal(new Position(line, column), token.Position);
     }
 
     [Theory]

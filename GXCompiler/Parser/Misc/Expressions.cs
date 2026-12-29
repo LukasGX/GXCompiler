@@ -12,7 +12,7 @@ public partial class Parser
     private ExpressionNode ParseExpression(TokenType stop, string emptyMessage)
     {
         if (Current.TokenType == stop)
-            throw new ParserException(emptyMessage);
+            throw new ParserException(emptyMessage, MissingPosition);
 
         return ParseExpression();
     }
@@ -32,8 +32,8 @@ public partial class Parser
         if (Current.TokenType != TokenType.Not)
             return ParseComparison();
 
-        Advance();
-        return new UnaryExpressionNode("!", ParseNot());
+        Token not = Advance();
+        return new UnaryExpressionNode("!", ParseNot()) { Position = not.Position };
     }
 
     private ExpressionNode ParseComparison()
@@ -45,8 +45,8 @@ public partial class Parser
             or TokenType.Greater or TokenType.GreaterOrEqual))
             return left;
 
-        string op = Advance().Value;
-        return new BinaryExpressionNode(op, left, ParseAdditive());
+        Token op = Advance();
+        return Binary(op, left, ParseAdditive());
     }
 
     private ExpressionNode ParseAdditive()
@@ -65,21 +65,25 @@ public partial class Parser
         if (Current.TokenType == TokenType.Number && Current.Value.StartsWith('-') &&
             tokens[position + 1].TokenType == TokenType.Power)
         {
-            NumberNode number = new(Advance().Value[1..]);
-            return new UnaryExpressionNode("-", ParsePowerOf(number));
+            Token tk = Advance();
+            NumberNode number = new(tk.Value[1..])
+            {
+                Position = tk.Position with { Column = tk.Column + 1 }
+            };
+            return new UnaryExpressionNode("-", ParsePowerOf(number)) { Position = tk.Position };
         }
 
         if (Current.TokenType != TokenType.Minus)
             return ParsePowerOf(ParseOperand());
 
-        Advance();
+        Token minus = Advance();
         ExpressionNode operand = ParseNegation();
 
         // Keeps the smallest Int writable, whose positive counterpart does not fit.
         if (operand is NumberNode n && !n.Value.ToString()!.StartsWith('-'))
-            return new NumberNode("-" + n.Value);
+            return new NumberNode("-" + n.Value) { Position = minus.Position };
 
-        return new UnaryExpressionNode("-", operand);
+        return new UnaryExpressionNode("-", operand) { Position = minus.Position };
     }
 
     /// <summary>Parses "^ exponent" if present. Right-associative: 2 ^ 3 ^ 2 is 2 ^ (3 ^ 2).</summary>
@@ -88,8 +92,8 @@ public partial class Parser
         if (Current.TokenType != TokenType.Power)
             return number;
 
-        Advance();
-        return new BinaryExpressionNode("^", number, ParseNegation());
+        Token op = Advance();
+        return Binary(op, number, ParseNegation());
     }
 
     private ExpressionNode ParseOperand()
@@ -98,12 +102,12 @@ public partial class Parser
 
         switch (tk.TokenType)
         {
-            case TokenType.Literal: return new LiteralNode(tk.Value);
-            case TokenType.Number: return new NumberNode(tk.Value);
-            case TokenType.BoolLiteral: return new BoolLiteralNode(bool.Parse(tk.Value));
+            case TokenType.Literal: return new LiteralNode(tk.Value) { Position = tk.Position };
+            case TokenType.Number: return new NumberNode(tk.Value) { Position = tk.Position };
+            case TokenType.BoolLiteral: return new BoolLiteralNode(bool.Parse(tk.Value)) { Position = tk.Position };
 
             case TokenType.Identifier:
-                IdentifierNode identifier = new(tk.Value);
+                IdentifierNode identifier = ToIdentifier(tk);
 
                 if (Current.TokenType != TokenType.LeftBracket)
                     return identifier;
@@ -111,15 +115,16 @@ public partial class Parser
                 Advance();
                 ExpressionNode index = ParseExpression(TokenType.RightBracket, "Array index cannot be empty");
                 Expect(TokenType.RightBracket);
-                return new ArrayAccessNode(identifier, index);
+                return new ArrayAccessNode(identifier, index) { Position = tk.Position };
 
             case TokenType.LeftParen:
                 ExpressionNode inner = ParseExpression();
                 Expect(TokenType.RightParen);
+                inner.Start = tk.Position;
                 return inner;
 
             default:
-                throw new ParserException($"Unexpected token: {tk.TokenType}");
+                throw new ParserException($"Unexpected token: {tk.TokenType}", tk.Position);
         }
     }
 
@@ -129,10 +134,19 @@ public partial class Parser
 
         while (operators.Contains(Current.TokenType))
         {
-            string op = Advance().Value;
-            left = new BinaryExpressionNode(op, left, parseOperand());
+            Token op = Advance();
+            left = Binary(op, left, parseOperand());
         }
 
         return left;
+    }
+
+    private static BinaryExpressionNode Binary(Token op, ExpressionNode left, ExpressionNode right)
+    {
+        return new BinaryExpressionNode(op.Value, left, right)
+        {
+            Position = op.Position,
+            Start = left.Start
+        };
     }
 }

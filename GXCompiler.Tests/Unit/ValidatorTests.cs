@@ -184,6 +184,25 @@ public class ValidatorTests
         Assert.Equal(["Unknown identifier 'y'."], Gx.Validate("iterate (y) {}"));
     }
 
+    [Theory]
+    [InlineData("if (y) {}")]
+    [InlineData("if (true) {} else if (y) {}")]
+    [InlineData("while (y) {}")]
+    [InlineData("switch (y) { case 1 {} }")]
+    [InlineData("repeat (y) {}")]
+    [InlineData("y++;")]
+    [InlineData("y--;")]
+    [InlineData("y += 1;")]
+    [InlineData("y -= 1;")]
+    [InlineData("y *= 1;")]
+    [InlineData("y /= 1;")]
+    [InlineData("y ^= 1;")]
+    [InlineData("iterate (y | e) { out e[0]; }")]
+    public void Unknown_identifier_causes_no_follow_on_errors(string body)
+    {
+        Assert.Equal(["Unknown identifier 'y'."], Gx.Validate(body));
+    }
+
     [Fact]
     public void Nested_iterates_need_different_output_names()
     {

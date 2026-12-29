@@ -81,4 +81,9 @@ public class Token(TokenType tokenType, string value, int line, int column)
     public string Value = value;
     public int Line = line;
     public int Column = column;
+
+    public Position Position => new(Line, Column);
+
+    /// <summary>The position directly after the token.</summary>
+    public Position? End;
 }

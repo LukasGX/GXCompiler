@@ -12,11 +12,13 @@ public partial class Parser
         Token identifier = Expect(TokenType.Identifier);
         Expect(TokenType.Assign);
 
+        Position arrayStart = Current.Position;
+
         return new VariableDeclarationNode(
             type,
             identifier.Value,
-            new ArrayNode(type, [.. ParseArrayElements()])
-        );
+            new ArrayNode(type, [.. ParseArrayElements()]) { Position = arrayStart }
+        ) { NamePosition = identifier.Position };
     }
 
     /// <summary>
@@ -40,7 +42,7 @@ public partial class Parser
         }
 
         if (nodes.Count > 0 && expectElement)
-            throw new ParserException("Expected RightBracket, got Comma");
+            throw new ParserException("Expected RightBracket, got Comma", tokens[position - 1].Position);
 
         Expect(TokenType.RightBracket);
         Expect(TokenType.Semicolon);

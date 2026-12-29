@@ -1,3 +1,3 @@
 namespace GXCompiler.GXLexer;
 
-public class LexerException(string message) : CompilerException(message);
+public class LexerException(string message, Position position) : CompilerException(message, position);

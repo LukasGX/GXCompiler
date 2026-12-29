@@ -19,10 +19,30 @@ public partial class Parser(List<Token> tks)
         return token;
     }
 
+    /// <summary>
+    /// Where something is missing: directly after the previous token, ignoring comments.
+    /// </summary>
+    private Position MissingPosition
+    {
+        get
+        {
+            for (int i = position - 1; i >= 0; i--)
+                if (tokens[i].TokenType != TokenType.Comment && tokens[i].End is Position end)
+                    return end;
+
+            return Current.Position;
+        }
+    }
+
+    private static IdentifierNode ToIdentifier(Token token)
+    {
+        return new IdentifierNode(token.Value) { Position = token.Position };
+    }
+
     private Token Expect(TokenType type)
     {
         if (Current.TokenType != type)
-            throw new ParserException($"Expected {type}, got {Current.TokenType}");
+            throw new ParserException($"Expected {type}, got {Current.TokenType}", MissingPosition);
 
         return Advance();
     }
@@ -30,7 +50,7 @@ public partial class Parser(List<Token> tks)
     private Token Expect(TokenType firstType, params TokenType[] otherTypes)
     {
         if (Current.TokenType != firstType && !otherTypes.Contains(Current.TokenType))
-            throw new ParserException($"Expected {firstType} or {string.Join(" or ", otherTypes)}, got {Current.TokenType}");
+            throw new ParserException($"Expected {firstType} or {string.Join(" or ", otherTypes)}, got {Current.TokenType}", MissingPosition);
 
         return Advance();
     }
@@ -61,7 +81,8 @@ public partial class Parser(List<Token> tks)
 
                 default:
                     throw new ParserException(
-                        $"Unexpected Token: {Current.TokenType}"
+                        $"Unexpected Token: {Current.TokenType}",
+                        Current.Position
                     );
             }
         }
@@ -71,7 +92,7 @@ public partial class Parser(List<Token> tks)
 
     private EntrypointNode ParseEntrypoint()
     {
-        Expect(TokenType.Entrypoint);
+        Token keyword = Expect(TokenType.Entrypoint);
         Expect(TokenType.LeftParen);
         Expect(TokenType.RightParen);
         Expect(TokenType.LeftBrace);
@@ -80,12 +101,12 @@ public partial class Parser(List<Token> tks)
 
         Expect(TokenType.RightBrace);
 
-        return new EntrypointNode(body);
+        return new EntrypointNode(body) { Position = keyword.Position };
     }
 
     private BlockNode ParseBlock()
     {
-        BlockNode block = new();
+        BlockNode block = new() { Position = Current.Position };
 
         while (Current.TokenType != TokenType.RightBrace &&
                Current.TokenType != TokenType.EOF)
@@ -102,6 +123,14 @@ public partial class Parser(List<Token> tks)
     }
 
     private StatementNode ParseStatement()
+    {
+        Position start = Current.Position;
+        StatementNode statement = ParseStatementContent();
+        statement.Position = start;
+        return statement;
+    }
+
+    private StatementNode ParseStatementContent()
     {
         TokenType t = Current.TokenType;
 
@@ -141,6 +170,6 @@ public partial class Parser(List<Token> tks)
         else if (t == TokenType.Break)
             return ParseBreakStmnt();
 
-        throw new ParserException($"Unexpected token: {Current.TokenType}");
+        throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Position);
     }
 }

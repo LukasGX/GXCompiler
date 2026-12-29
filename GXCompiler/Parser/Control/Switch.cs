@@ -20,7 +20,7 @@ public partial class Parser
         Expect(TokenType.RightBrace);
 
         return new SwitchNode(
-            new IdentifierNode(identifier.Value),
+            ToIdentifier(identifier),
             body
         );
     }
@@ -44,12 +44,14 @@ public partial class Parser
         else if (vtk.TokenType == TokenType.BoolLiteral)
         {
             if (!bool.TryParse(vtk.Value, out bool val))
-                throw new ParserException($"{vtk.Value} is not a valid bool literal");
+                throw new ParserException($"{vtk.Value} is not a valid bool literal", vtk.Position);
 
             xpn = new BoolLiteralNode(val);
         }
         else
-            throw new ParserException($"Unexpected token: {vtk.TokenType}");
+            throw new ParserException($"Unexpected token: {vtk.TokenType}", vtk.Position);
+
+        xpn.Position = vtk.Position;
 
         return new CaseNode(
             xpn,

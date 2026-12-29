@@ -50,32 +50,47 @@ public class Lexer()
         List<Token> tokens = [];
 
         int line = 1;
-        int column = 0;
+        int column = 1;
+        int reached = 0;
+
+        // Moves line and column forward to an index of the source.
+        Position MoveTo(int index)
+        {
+            for (; reached < index; reached++)
+            {
+                if (source[reached] == '\n')
+                {
+                    line++;
+                    column = 1;
+                }
+                else
+                    column++;
+            }
+
+            return new Position(line, column);
+        }
 
         int i = 0;
 
         while (i < source.Length)
         {
-            char c = source[i];
+            Position start = MoveTo(i);
 
-            if (c == '\n')
-            {
-                line++;
-                column = 0;
-                i++;
-                continue;
-            }
+            // Only the first round after a token starts directly behind it.
+            if (tokens.Count > 0)
+                tokens[^1].End ??= start;
+
+            char c = source[i];
 
             if (char.IsWhiteSpace(c))
             {
                 i++;
-                column++;
                 continue;
             }
 
             if (char.IsDigit(c))
             {
-                string number = ReadNumber(source, ref i);
+                string number = ReadNumber(source, ref i, start);
 
                 tokens.Add(new Token(
                     TokenType.Number,
@@ -83,7 +98,6 @@ public class Lexer()
                     line,
                     column
                 ));
-                column += number.Length;
                 continue;
             }
 
@@ -111,7 +125,6 @@ public class Lexer()
                         line,
                         column
                     ));
-                column += value.Length;
                 continue;
             }
 
@@ -135,7 +148,7 @@ public class Lexer()
                     }
 
                     if (backslashCount % 2 == 1 && current is not ('"' or '\\' or 'n' or 't'))
-                        throw new LexerException($"Unknown escape sequence: \\{current}");
+                        throw new LexerException($"Unknown escape sequence: \\{current}", MoveTo(i - 1));
 
                     value += current;
 
@@ -148,7 +161,7 @@ public class Lexer()
                 }
 
                 if (!closed)
-                    throw new LexerException("Unterminated string literal");
+                    throw new LexerException("Unterminated string literal", start);
 
                 tokens.Add(new Token(
                     TokenType.Literal,
@@ -156,7 +169,6 @@ public class Lexer()
                     line,
                     column
                 ));
-                column += value.Length + 2;
                 continue;
             }
 
@@ -173,7 +185,6 @@ public class Lexer()
                         column
                     ));
                     i += 2;
-                    column += 2;
                     continue;
                 }
                 else if (i < source.Length - 1 && source[i+1] == '/')
@@ -204,7 +215,7 @@ public class Lexer()
                         }
 
                         if (!closed)
-                            throw new LexerException("Unterminated multi-line comment");
+                            throw new LexerException("Unterminated multi-line comment", start);
 
                         value = value[..^2];
 
@@ -214,7 +225,6 @@ public class Lexer()
                             line,
                             column
                         ));
-                        column += value.Length + 2;
                         continue;
                     }
                     else
@@ -231,7 +241,6 @@ public class Lexer()
                             line,
                             column
                         ));
-                        column += value.Length + 1;
                         continue;
                     }
                 }
@@ -244,7 +253,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     continue;
                 }
             }
@@ -256,15 +264,14 @@ public class Lexer()
                 (tokens.Count == 0 || !EndsOperand(tokens[^1].TokenType)))
             {
                 i++;
-                string number = "-" + ReadNumber(source, ref i);
+                string number = "-" + ReadNumber(source, ref i, MoveTo(i));
 
                 tokens.Add(new Token(
                     TokenType.Number,
                     number,
-                    line,
-                    column
+                    start.Line,
+                    start.Column
                 ));
-                column += number.Length;
                 continue;
             }
 
@@ -315,7 +322,6 @@ public class Lexer()
                             column
                         ));
                     i += 2;
-                    column += 2;
                     continue;
                 }
                 else
@@ -363,7 +369,6 @@ public class Lexer()
                             column
                         ));
                     i++;
-                    column++;
                     continue;
                 }
             }
@@ -379,7 +384,6 @@ public class Lexer()
                         column
                     ));
                     i += 3;
-                    column += 3;
                     continue;
                 }
                 else if (i < source.Length - 1 && source[i+1] == '=')
@@ -391,7 +395,6 @@ public class Lexer()
                         column
                     ));
                     i += 2;
-                    column += 2;
                     continue;
                 }
                 else
@@ -403,7 +406,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     continue;
                 }
             }
@@ -419,7 +421,6 @@ public class Lexer()
                         column
                     ));
                     i += 2;
-                    column += 2;
                     continue;
                 }
                 else
@@ -431,7 +432,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     continue;
                 }
             }
@@ -447,11 +447,10 @@ public class Lexer()
                         column
                     ));
                     i += 2;
-                    column += 2;
                     continue;
                 }
                 else
-                    throw new LexerException($"Unknown character: {c}");
+                    throw new LexerException($"Unknown character: {c}", start);
             }
 
             if (c == '|')
@@ -465,7 +464,6 @@ public class Lexer()
                         column
                     ));
                     i += 2;
-                    column += 2;
                     continue;
                 }
                 else
@@ -477,7 +475,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     continue;
                 }
             }
@@ -492,7 +489,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case ',':
@@ -503,7 +499,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case '.':
@@ -514,7 +509,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case ':':
@@ -525,7 +519,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case '#':
@@ -536,7 +529,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case '(':
@@ -547,7 +539,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case ')':
@@ -558,7 +549,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case '{':
@@ -569,7 +559,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case '}':
@@ -580,7 +569,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case '[':
@@ -591,7 +579,6 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 case ']':
@@ -602,13 +589,17 @@ public class Lexer()
                         column
                     ));
                     i++;
-                    column++;
                     break;
 
                 default:
-                    throw new LexerException($"Unknown character: {c}");
+                    throw new LexerException($"Unknown character: {c}", start);
             }
         }
+
+        Position end = MoveTo(source.Length);
+
+        if (tokens.Count > 0)
+            tokens[^1].End ??= end;
 
         tokens.Add(new Token(
             TokenType.EOF,
@@ -620,7 +611,7 @@ public class Lexer()
         return tokens;
     }
 
-    private static string ReadNumber(string source, ref int i)
+    private static string ReadNumber(string source, ref int i, Position start)
     {
         string number = "";
 
@@ -632,7 +623,7 @@ public class Lexer()
                 dots++;
 
             if (dots > 1)
-                throw new LexerException("Unknown character .");
+                throw new LexerException("Unknown character .", start with { Column = start.Column + number.Length });
 
             number += source[i];
             i++;

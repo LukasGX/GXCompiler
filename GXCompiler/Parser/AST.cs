@@ -2,6 +2,12 @@ namespace GXCompiler.GXParser;
 
 public abstract class AstNode
 {
+    /// <summary>
+    /// Where the node is in the source code. For a unary or binary expression, this is its operator.
+    /// Null for nodes that are not written in the source code.
+    /// </summary>
+    public Position? Position { get; set; }
+
     public virtual void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{GetType().Name}");
@@ -9,7 +15,18 @@ public abstract class AstNode
 }
 
 public abstract class StatementNode : AstNode {}
-public abstract class ExpressionNode : AstNode {}
+
+public abstract class ExpressionNode : AstNode
+{
+    private Position? start;
+
+    /// <summary>Where the whole expression begins, including parentheses around it.</summary>
+    public Position? Start
+    {
+        get => start ?? Position;
+        set => start = value;
+    }
+}
 
 // Program
 public class ProgramNode : AstNode
@@ -84,6 +101,7 @@ public class VariableDeclarationNode(string type, string name, ExpressionNode ex
 {
     public string Type { get; set; } = type;
     public string Name { get; set; } = name;
+    public Position? NamePosition { get; set; }
     public ExpressionNode Value { get; set; } = expression;
 
     public override void Display(string indent = "", bool isLast = true)

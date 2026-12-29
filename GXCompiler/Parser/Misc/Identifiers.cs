@@ -19,7 +19,7 @@ public partial class Parser
     {
         Token vtk = Advance();
 
-        IdentifierNode ifn = new(vtk.Value);
+        IdentifierNode ifn = ToIdentifier(vtk);
 
         if (Current.TokenType == TokenType.Plus)
         {
@@ -27,7 +27,7 @@ public partial class Parser
             Expect(TokenType.Plus);
             Expect(TokenType.Semicolon);
 
-            return new IncrementNode(new IdentifierNode(vtk.Value));
+            return new IncrementNode(ifn);
         }
         else if (Current.TokenType == TokenType.Minus)
         {
@@ -35,7 +35,7 @@ public partial class Parser
             Expect(TokenType.Minus);
             Expect(TokenType.Semicolon);
 
-            return new DecrementNode(new IdentifierNode(vtk.Value));
+            return new DecrementNode(ifn);
         }
         else if (Current.TokenType == TokenType.Assign)
         {
@@ -68,6 +68,6 @@ public partial class Parser
             return new PowerAssignNode(ifn, ParseAssignValue());
         }
         else
-            throw new ParserException($"Unexpected token: {Current.TokenType}");
+            throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Position);
     }
 }
