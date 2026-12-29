@@ -104,9 +104,9 @@ public partial class Parser(List<Token> tks)
 
         BlockNode body = ParseBlock();
 
-        Expect(TokenType.RightBrace);
+        Token close = Expect(TokenType.RightBrace);
 
-        return new EntrypointNode(body) { Range = keyword.Range };
+        return new EntrypointNode(body) { Range = keyword.Range, FullRange = Join(keyword.Range, close.Range) };
     }
 
     private BlockNode ParseBlock()

@@ -14,21 +14,14 @@ public class LanguageServerTests
     public async Task Errors_follow_the_open_document()
     {
         using CancellationTokenSource cancel = new(TimeSpan.FromSeconds(30));
-        using Process server = Process.Start(new ProcessStartInfo("dotnet")
-        {
-            ArgumentList = { Path.Combine(AppContext.BaseDirectory, "GXCompiler.LanguageServer.dll") },
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true
-        })!;
+        using Process server = Start();
 
         try
         {
             Stream input = server.StandardInput.BaseStream;
             Stream output = server.StandardOutput.BaseStream;
 
-            await Send(input, "initialize", new { processId = (int?)null, rootUri = (string?)null, capabilities = new { } }, id: 1);
-            await ReadUntil(output, m => (int?)m["id"] == 1, cancel.Token);
-            await Send(input, "initialized", new { });
+            await Initialize(input, output, cancel.Token);
 
             await Send(input, "textDocument/didOpen", new
             {
@@ -62,6 +55,100 @@ public class LanguageServerTests
             if (!server.HasExited)
                 server.Kill(entireProcessTree: true);
         }
+    }
+
+    [Fact]
+    public async Task Features_answer_for_the_newest_text()
+    {
+        using CancellationTokenSource cancel = new(TimeSpan.FromSeconds(30));
+        using Process server = Start();
+
+        try
+        {
+            Stream input = server.StandardInput.BaseStream;
+            Stream output = server.StandardOutput.BaseStream;
+            int id = 1;
+
+            async Task<JsonNode> Ask(string method, object? more = null)
+            {
+                JsonObject parameters = JsonSerializer.SerializeToNode(more ?? new { })!.AsObject();
+                parameters["textDocument"] = new JsonObject { ["uri"] = Uri };
+                parameters["position"] = new JsonObject { ["line"] = 1, ["character"] = 4 };
+
+                int current = ++id;
+                await Send(input, method, parameters, current);
+                return await ReadUntil(output, m => (int?)m["id"] == current, cancel.Token);
+            }
+
+            JsonNode capabilities = (await Initialize(input, output, cancel.Token))["result"]!["capabilities"]!;
+            Assert.True((bool?)capabilities["renameProvider"]!["prepareProvider"]);
+
+            await Send(input, "textDocument/didOpen", new
+            {
+                textDocument = new { uri = Uri, languageId = "gxc", version = 1, text = "" }
+            });
+            // The questions come before the typing pause is over.
+            await SendChange(input, 2, "entrypoint() { int n = 1;\nout n; }");
+
+            JsonNode hover = (await Ask("textDocument/hover"))["result"]!;
+            Assert.Equal("```gxc\nint n\n```", (string?)hover["contents"]!["value"]);
+
+            JsonNode definition = (await Ask("textDocument/definition"))["result"]!;
+            Assert.Equal(["0:19"], Starts(definition is JsonArray ? definition : new JsonArray(definition.DeepClone())));
+
+            object context = new { context = new { includeDeclaration = true } };
+            Assert.Equal(["0:19", "1:4"], Starts((await Ask("textDocument/references", context))["result"]!));
+            context = new { context = new { includeDeclaration = false } };
+            Assert.Equal(["1:4"], Starts((await Ask("textDocument/references", context))["result"]!));
+            Assert.Equal(["0:19", "1:4"], Starts((await Ask("textDocument/documentHighlight"))["result"]!));
+
+            JsonNode outline = (await Ask("textDocument/documentSymbol"))["result"]!;
+            Assert.Equal("n", (string?)outline[0]!["children"]![0]!["name"]);
+
+            Assert.Equal(4, (int?)(await Ask("textDocument/prepareRename"))["result"]!["start"]!["character"]);
+            JsonNode edits = (await Ask("textDocument/rename", new { newName = "sum" }))["result"]!["changes"]![Uri]!;
+            Assert.Equal(["0:19", "1:4"], Starts(edits));
+            Assert.All(edits.AsArray(), edit => Assert.Equal("sum", (string?)edit!["newText"]));
+
+            JsonNode refused = await Ask("textDocument/rename", new { newName = "while" });
+            Assert.Equal("'while' is not a valid variable name.", (string?)refused["error"]!["message"]);
+
+            // During a syntax error, only the outline still answers.
+            await SendChange(input, 3, "entrypoint() { int n = ;\nout n; }");
+            Assert.Null((await Ask("textDocument/hover"))["result"]);
+            Assert.Null((await Ask("textDocument/prepareRename"))["result"]);
+            Assert.NotEmpty((await Ask("textDocument/documentSymbol"))["result"]!.AsArray());
+        }
+        finally
+        {
+            if (!server.HasExited)
+                server.Kill(entireProcessTree: true);
+        }
+    }
+
+    private static Process Start()
+    {
+        return Process.Start(new ProcessStartInfo("dotnet")
+        {
+            ArgumentList = { Path.Combine(AppContext.BaseDirectory, "GXCompiler.LanguageServer.dll") },
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true
+        })!;
+    }
+
+    private static async Task<JsonNode> Initialize(Stream input, Stream output, CancellationToken cancel)
+    {
+        object capabilities = new { textDocument = new { documentSymbol = new { hierarchicalDocumentSymbolSupport = true } } };
+        await Send(input, "initialize", new { processId = (int?)null, rootUri = (string?)null, capabilities }, id: 1);
+        JsonNode answer = await ReadUntil(output, m => (int?)m["id"] == 1, cancel);
+        await Send(input, "initialized", new { });
+        return answer;
+    }
+
+    /// <summary>Returns the start of every range as "line:character".</summary>
+    private static IEnumerable<string> Starts(JsonNode places)
+    {
+        return places.AsArray().Select(place => place!["range"]!["start"]!).Select(start => $"{start["line"]}:{start["character"]}");
     }
 
     private static Task SendChange(Stream input, int version, string text)

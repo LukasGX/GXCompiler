@@ -18,6 +18,6 @@ public partial class Parser
         return new DirectiveNode(
             vtk.Value,
             btk.Value
-        ) { Range = vtk.Range };
+        ) { Range = vtk.Range, ValueRange = btk.Range };
     }
 }

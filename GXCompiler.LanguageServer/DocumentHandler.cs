@@ -10,7 +10,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server.Capabilities;
 namespace GXCompiler.LanguageServer;
 
 /// <summary>Checks open documents, and again after every typing pause.</summary>
-public class DocumentHandler(ILanguageServerFacade server, ILogger<DocumentHandler> logger) : TextDocumentSyncHandlerBase
+public class DocumentHandler(Documents documents, ILanguageServerFacade server, ILogger<DocumentHandler> logger) : TextDocumentSyncHandlerBase
 {
     private static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(50);
 
@@ -54,6 +54,7 @@ public class DocumentHandler(ILanguageServerFacade server, ILogger<DocumentHandl
         lock (checkLock)
         {
             CancelWaiting(request.TextDocument.Uri);
+            documents.Close(request.TextDocument.Uri);
             Publish(request.TextDocument.Uri, null, []);
         }
 
@@ -67,7 +68,7 @@ public class DocumentHandler(ILanguageServerFacade server, ILogger<DocumentHandl
             CancelWaiting(uri);
             CancellationTokenSource cancel = new();
             waiting[uri] = cancel;
-            _ = CheckAfter(delay, uri, version, source, cancel.Token);
+            _ = CheckAfter(delay, uri, version, documents.Open(uri, source), cancel.Token);
         }
     }
 
@@ -77,7 +78,7 @@ public class DocumentHandler(ILanguageServerFacade server, ILogger<DocumentHandl
             cancel.Cancel();
     }
 
-    private async Task CheckAfter(TimeSpan delay, DocumentUri uri, int? version, string source, CancellationToken cancel)
+    private async Task CheckAfter(TimeSpan delay, DocumentUri uri, int? version, Document document, CancellationToken cancel)
     {
         try
         {
@@ -88,7 +89,7 @@ public class DocumentHandler(ILanguageServerFacade server, ILogger<DocumentHandl
             return;
         }
 
-        List<Diagnostic> diagnostics = Check(uri, source);
+        List<Diagnostic> diagnostics = Check(uri, document);
 
         lock (checkLock)
         {
@@ -98,11 +99,11 @@ public class DocumentHandler(ILanguageServerFacade server, ILogger<DocumentHandl
         }
     }
 
-    private List<Diagnostic> Check(DocumentUri uri, string source)
+    private List<Diagnostic> Check(DocumentUri uri, Document document)
     {
         try
         {
-            return Diagnostics.Create(source);
+            return Diagnostics.Create(document);
         }
         catch (Exception e)
         {

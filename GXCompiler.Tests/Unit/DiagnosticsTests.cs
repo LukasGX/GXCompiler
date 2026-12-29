@@ -8,13 +8,13 @@ public class DiagnosticsTests
     [Fact]
     public void Valid_code_has_no_diagnostics()
     {
-        Assert.Empty(Diagnostics.Create("entrypoint() { out 1; }"));
+        Assert.Empty(Create("entrypoint() { out 1; }"));
     }
 
     [Fact]
     public void Validator_errors_are_all_reported()
     {
-        List<Diagnostic> diagnostics = Diagnostics.Create("entrypoint() {\n  out x;\n  break;\n}");
+        List<Diagnostic> diagnostics = Create("entrypoint() {\n  out x;\n  break;\n}");
 
         Assert.Equal(["Unknown identifier 'x'.", "Orphaned break statement."], diagnostics.Select(d => d.Message));
         Assert.All(diagnostics, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
@@ -34,21 +34,21 @@ public class DiagnosticsTests
     [InlineData("/// a\nb", 0, 0, 0, 3)]
     public void Range_of_a_single_error(string source, int startLine, int start, int endLine, int end)
     {
-        AssertRange((startLine, start, endLine, end), Assert.Single(Diagnostics.Create(source)));
+        AssertRange((startLine, start, endLine, end), Assert.Single(Create(source)));
     }
 
     [Fact]
     public void Incomplete_code_never_breaks_the_compiler()
     {
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "feature-tour.gxc"));
-        Assert.Empty(Diagnostics.Create(source));
+        Assert.Empty(Create(source));
 
         for (int length = 0; length < source.Length; length++)
         {
             string incomplete = source[..length];
             Exception? thrown = Record.Exception(() =>
             {
-                Diagnostics.Create(incomplete);
+                Create(incomplete);
 
                 foreach (SourceError error in Checker.Check(incomplete).Errors)
                     ErrorFormat.Format("a.gxc", incomplete, error.Message, error.Range);
@@ -57,6 +57,8 @@ public class DiagnosticsTests
             Assert.True(thrown is null, $"Failed on the first {length} characters: {thrown}");
         }
     }
+
+    private static List<Diagnostic> Create(string source) => Diagnostics.Create(new Document(source));
 
     private static void AssertRange((int, int, int, int) expected, Diagnostic diagnostic)
     {

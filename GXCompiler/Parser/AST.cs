@@ -62,6 +62,9 @@ public class EntrypointNode(BlockNode body) : StatementNode
 {
     public BlockNode Body = body;
 
+    /// <summary>From the keyword to the closing brace.</summary>
+    public Range? FullRange { get; set; }
+
     public override void Display(string indent = "", bool isLast = true)
     {
         Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}EntrypointNode");
@@ -123,6 +126,7 @@ public class DirectiveNode(string type, string value) : StatementNode
 {
     public string Type = type;
     public string Value = value;
+    public Range? ValueRange { get; set; }
 
     public override void Display(string indent = "", bool isLast = true)
     {

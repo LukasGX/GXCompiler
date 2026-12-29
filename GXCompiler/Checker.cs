@@ -7,29 +7,30 @@ namespace GXCompiler;
 /// <summary>An error in the source code. The range is null if it has no place there.</summary>
 public record SourceError(string Message, Range? Range);
 
-/// <summary>The program is null if the source code could not be parsed.</summary>
-public record CheckResult(ProgramNode? Program, IReadOnlyList<SourceError> Errors);
+/// <summary>The program is null, and there are no variables, if the source code could not be parsed.</summary>
+public record CheckResult(ProgramNode? Program, IReadOnlyList<Symbol> Variables, IReadOnlyList<SourceError> Errors);
 
-/// <summary>Finds the errors in source code, without generating anything.</summary>
+/// <summary>Finds the errors and variables in source code, without generating anything.</summary>
 public static class Checker
 {
     public static CheckResult Check(string source)
     {
         ProgramNode? program = null;
+        Validator validator = new();
 
         try
         {
             program = new Parser(new Lexer().Lex(source)).Parse();
-            new Validator().Val(program);
-            return new CheckResult(program, []);
+            validator.Val(program);
+            return new CheckResult(program, validator.Symbols, []);
         }
         catch (ValidatorException e)
         {
-            return new CheckResult(program, [.. e.Errors.Select(error => new SourceError(error.Message, error.Range))]);
+            return new CheckResult(program, validator.Symbols, [.. e.Errors.Select(error => new SourceError(error.Message, error.Range))]);
         }
         catch (CompilerException e)
         {
-            return new CheckResult(program, [new SourceError(e.Message, e.Range)]);
+            return new CheckResult(program, validator.Symbols, [new SourceError(e.Message, e.Range)]);
         }
     }
 }

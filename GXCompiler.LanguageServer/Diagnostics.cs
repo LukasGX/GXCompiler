@@ -1,5 +1,4 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
-using LspPosition = OmniSharp.Extensions.LanguageServer.Protocol.Models.Position;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
 namespace GXCompiler.LanguageServer;
@@ -7,14 +6,14 @@ namespace GXCompiler.LanguageServer;
 /// <summary>Turns the errors of the compiler into diagnostics, which is how editors mark errors.</summary>
 public static class Diagnostics
 {
-    public static List<Diagnostic> Create(string source)
+    public static List<Diagnostic> Create(Document document)
     {
-        return [.. Checker.Check(source).Errors.Select(error => new Diagnostic
+        return [.. document.Result.Errors.Select(error => new Diagnostic
         {
             Severity = DiagnosticSeverity.Error,
             Source = "gxcode",
             Message = error.Message,
-            Range = VisibleRange(source, error.Range)
+            Range = VisibleRange(document.Source, error.Range)
         })];
     }
 
@@ -28,7 +27,7 @@ public static class Diagnostics
         if (r.Start == r.End)
             r = LastCharacterBefore(source, r.Start) ?? r;
 
-        return new LspRange(ToLsp(r.Start), ToLsp(r.End));
+        return Convert.ToLsp(r);
     }
 
     private static Range? LastCharacterBefore(string source, Position position)
@@ -46,11 +45,5 @@ public static class Diagnostics
             if (--line == 0)
                 return null;
         }
-    }
-
-    /// <summary>In the protocol, lines and columns start at 0.</summary>
-    private static LspPosition ToLsp(Position position)
-    {
-        return new LspPosition(position.Line - 1, position.Column - 1);
     }
 }

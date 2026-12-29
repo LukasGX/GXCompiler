@@ -16,6 +16,9 @@ public class Validator
     private string SwitchType = "";
     private readonly List<ValidatorSubException> Errors = [];
 
+    /// <summary>Every declared variable, in source order. Also complete if there are errors.</summary>
+    public List<Symbol> Symbols { get; } = [];
+
     public void Val(AstNode node)
     {
         Validate(node);
@@ -29,6 +32,25 @@ public class Validator
     private void Report(string message, Range? range)
     {
         Errors.Add(new ValidatorSubException(message, range));
+    }
+
+    private void Declare(Symbol symbol)
+    {
+        Symbols.Add(symbol);
+        CurrentScope.Declare(symbol);
+    }
+
+    /// <summary>Finds the variable an identifier refers to and remembers the reference.</summary>
+    private Symbol? Resolve(IdentifierNode identifier)
+    {
+        Symbol? symbol = CurrentScope.Lookup(identifier.Name);
+
+        if (symbol is null)
+            Report($"Unknown identifier '{identifier.Name}'.", identifier.Range);
+        else if (identifier.Range is Range range)
+            symbol.References.Add(range);
+
+        return symbol;
     }
 
     private void EnterScope()
@@ -243,9 +265,7 @@ public class Validator
 
         int? length = node.Value is ArrayNode arn ? arn.Elements.Length : null;
 
-        CurrentScope.Declare(
-            new Symbol(node.Name, node.Type, length)
-        );
+        Declare(new Symbol(node.Name, node.Type, length) { NameRange = node.NameRange });
     }
 
     private void ValidateDirective(DirectiveNode node)
@@ -395,7 +415,7 @@ public class Validator
             if (CurrentScope.Lookup(output.Name) is not null)
                 Report($"Variable {output.Name} already exists.", output.Range ?? loop.Range);
 
-            CurrentScope.Declare(new Symbol(output.Name, outputType));
+            Declare(new Symbol(output.Name, outputType) { NameRange = output.Range, Loop = loop });
         }
 
         ValidateBlock(body, loop.GetType());
@@ -551,10 +571,7 @@ public class Validator
             string type = CheckExpression(xpn);
 
             if (!IsAssignable(type, node.Type[..^2]))
-            {
                 Report($"{type} cannot be inserted into {node.Type}", xpn.FullRange);
-                return;
-            }
         }
     }
     
@@ -595,11 +612,7 @@ public class Validator
                 return array.Type; // e.g. Str[]
 
             case IdentifierNode identifier:
-                identifier.Type = CurrentScope.Lookup(identifier.Name)?.Type;
-
-                if (identifier.Type is null)
-                    Report($"Unknown identifier '{identifier.Name}'.", identifier.Range);
-
+                identifier.Type = Resolve(identifier)?.Type;
                 return identifier.Type ?? "";
 
             case ArrayAccessNode arrayAccess:
@@ -619,6 +632,7 @@ public class Validator
 
     private string CheckArrayAccess(ArrayAccessNode node)
     {
+        Symbol? symbol = Resolve(node.Array);
         string indexType = CheckExpression(node.Access);
 
         // A literal is named by its value, which is more helpful than its type.
@@ -628,13 +642,8 @@ public class Validator
                 node.Access.FullRange
             );
 
-        Symbol? symbol = CurrentScope.Lookup(node.Array.Name);
-
         if (symbol is null)
-        {
-            Report($"Unknown identifier '{node.Array.Name}'.", node.Array.Range);
             return "";
-        }
 
         // An empty type means the variable already caused an error.
         if (symbol.Type == "")

@@ -50,4 +50,26 @@ internal static class Gx
         new Validator().Val(program);
         return new CodeGenerator().Gen(program);
     }
+
+    /// <summary>Removes the marks « and » and returns the ranges they surrounded.</summary>
+    public static (string Source, List<Range> Ranges) ReadMarks(string marked)
+    {
+        List<Range> ranges = [];
+        Position start = default;
+        string source = "";
+
+        foreach (char c in marked)
+        {
+            Position current = new(source.Count(x => x == '\n') + 1, source.Length - source.LastIndexOf('\n'));
+
+            if (c == '«')
+                start = current;
+            else if (c == '»')
+                ranges.Add(new Range(start, current));
+            else
+                source += c;
+        }
+
+        return (source, ranges);
+    }
 }

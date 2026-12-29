@@ -76,7 +76,7 @@ dotnet run --project GXCompiler.csproj && bash run.sh
 
 The compiler reads `program.gxc` from the current directory, prints the syntax tree and writes `output.asm`. `run.sh` assembles it, links it with `runtime.asm` and starts the resulting `program`.
 
-The VS Code extension in [GXCompiler.VSCode](GXCompiler.VSCode) adds syntax highlighting and marks errors while you type.
+The VS Code extension in [GXCompiler.VSCode](GXCompiler.VSCode) adds syntax highlighting, marks errors while you type, shows types, and helps you find and rename variables.
 
 ## Planned features
 
@@ -105,7 +105,7 @@ The compiler works in four stages:
 
 Two more projects provide the editor support:
 
-- [GXCompiler.LanguageServer](GXCompiler.LanguageServer) runs the first three stages on open files and reports the errors to the editor.
+- [GXCompiler.LanguageServer](GXCompiler.LanguageServer) runs the first three stages on open files, reports the errors to the editor and answers its questions about variables.
 - [GXCompiler.VSCode](GXCompiler.VSCode) is the VS Code extension. It contains the syntax highlighting and starts the language server.
 
 [runtime.asm](runtime.asm) contains the routines that compiled programs call, such as printing and joining strings. Important design decisions are recorded in [docs/adr](docs/adr).

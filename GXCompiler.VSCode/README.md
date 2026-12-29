@@ -5,6 +5,10 @@ Language support for GXCode (`.gxc`) files.
 ## Features
 
 - **Error marking** while you type, with the same messages as the compiler.
+- **Hover** over a variable to see its type, and the number of elements of an array.
+- **Go to Definition** and **Find All References** for variables, and highlighting of the same variable at the cursor.
+- **Rename** variables. Names that are not allowed or already in use are refused. An output variable without a name, such as `i` in `repeat (3) { ... }`, gets its new name in the loop.
+- **Outline** of the namespace, the entrypoint and its variables.
 - **Syntax highlighting** for keywords, types, classes, functions, strings, numbers, operators, comments, and the `#ns` and `using` directives. Unknown escape sequences in strings are marked as invalid.
 - **Comment toggling** for line comments (`// ...`) and block comments (`/// ... ///`).
 - **Bracket matching** for `{}`, `[]` and `()`.
@@ -13,7 +17,7 @@ Language support for GXCode (`.gxc`) files.
 
 The extension covers editing only. To run GXCode programs, you need [GXCompiler](https://github.com/LukasGX/GXCompiler).
 
-If the code has a syntax error, only the first one is marked. Other errors appear once the syntax is correct.
+If the code has a syntax error, only the first one is marked. Other errors appear once the syntax is correct. Until then, hover, navigation and renaming are not available either.
 
 ## Usage
 
@@ -21,7 +25,7 @@ Open any file with the `.gxc` extension. If a file is not detected automatically
 
 Requires Visual Studio Code 1.116.0 or newer.
 
-Error marking also needs [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) or newer. If the extension does not find it, set the path of the `dotnet` program in the setting `gxcode.dotnetPath`. Everything else works without .NET.
+Everything that needs to understand the code, from error marking to the outline, also needs [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) or newer. If the extension does not find it, set the path of the `dotnet` program in the setting `gxcode.dotnetPath`. Everything else works without .NET.
 
 ## Development
 

@@ -69,6 +69,7 @@ public class ErrorRangeTests
     [InlineData("int i = 1; i += «1.5»;")]
     [InlineData("int i = 1; i ^= «1.5»;")]
     [InlineData("int[] a = [1, «2.5»];")]
+    [InlineData("int[] a = [«\"x\"», 1, «true», «b»];")]
     [InlineData("int[] a = [1]; out a[«0.5»];")]
     [InlineData("if («1 + 1») {}")]
     [InlineData("if (true) {} else if («5») {}")]
@@ -120,7 +121,7 @@ public class ErrorRangeTests
     [Fact]
     public void Errors_are_sorted_by_position()
     {
-        // The validator checks directives first, and an index before its array.
+        // The validator checks directives first.
         AssertRanges("entrypoint() {\nout «x»[«y»];\n}\n#ns a\n#«ns» b", ValidatorRanges);
     }
 
@@ -137,25 +138,10 @@ public class ErrorRangeTests
             .Errors.Select(e => e.Range)];
     }
 
-    /// <summary>Removes the marks and checks that errors are reported exactly there, in this order.</summary>
+    /// <summary>Checks that errors are reported exactly at the marks, in this order.</summary>
     private static void AssertRanges(string marked, Func<string, Range?[]> getRanges)
     {
-        List<Range?> expected = [];
-        Position start = default;
-        string source = "";
-
-        foreach (char c in marked)
-        {
-            Position current = new(source.Count(x => x == '\n') + 1, source.Length - source.LastIndexOf('\n'));
-
-            if (c == '«')
-                start = current;
-            else if (c == '»')
-                expected.Add(new Range(start, current));
-            else
-                source += c;
-        }
-
-        Assert.Equal(expected, getRanges(source));
+        (string source, List<Range> expected) = Gx.ReadMarks(marked);
+        Assert.Equal(expected.Select(range => (Range?)range), getRanges(source));
     }
 }
