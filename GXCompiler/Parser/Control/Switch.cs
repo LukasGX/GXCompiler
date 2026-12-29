@@ -44,14 +44,14 @@ public partial class Parser
         else if (vtk.TokenType == TokenType.BoolLiteral)
         {
             if (!bool.TryParse(vtk.Value, out bool val))
-                throw new ParserException($"{vtk.Value} is not a valid bool literal", vtk.Position);
+                throw new ParserException($"{vtk.Value} is not a valid bool literal", vtk.Range);
 
             xpn = new BoolLiteralNode(val);
         }
         else
-            throw new ParserException($"Unexpected token: {vtk.TokenType}", vtk.Position);
+            throw new ParserException($"Unexpected token: {vtk.TokenType}", vtk.Range);
 
-        xpn.Position = vtk.Position;
+        xpn.Range = vtk.Range;
 
         return new CaseNode(
             xpn,

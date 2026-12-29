@@ -1,7 +1,4 @@
 using GXCompiler.GXCodeGenerator;
-using GXCompiler.GXLexer;
-using GXCompiler.GXParser;
-using GXCompiler.GXValidator;
 
 namespace GXCompiler;
 
@@ -11,41 +8,28 @@ public static class Program {
 	public static int Main(string[] args) {
 		string source = File.ReadAllText(SourceFile);
 
+		CheckResult result = Checker.Check(source);
+		result.Program?.Display();
+
+		foreach (SourceError error in result.Errors)
+			PrintError(source, error);
+
+		if (result.Program is null || result.Errors.Count > 0)
+			return 1;
+
 		try {
-			Compile(source);
+			File.WriteAllText("output.asm", new CodeGenerator().Gen(result.Program));
 			return 0;
 		}
-		catch (ValidatorException e) {
-			foreach (ValidatorSubException error in e.Errors)
-				PrintError(source, error.Message, error.Position);
+		catch (CodeGeneratorException e) {
+			PrintError(source, new SourceError(e.Message, e.Range));
+			return 1;
 		}
-		catch (CompilerException e) {
-			PrintError(source, e.Message, e.Position);
-		}
-
-		return 1;
 	}
 
-	private static void PrintError(string source, string message, Position? position) {
+	private static void PrintError(string source, SourceError error) {
 		Console.ForegroundColor = ConsoleColor.Red;
-		Console.Error.WriteLine(ErrorFormat.Format(SourceFile, source, message, position));
+		Console.Error.WriteLine(ErrorFormat.Format(SourceFile, source, error.Message, error.Range));
 		Console.ResetColor();
-	}
-
-	private static void Compile(string source) {
-		Lexer lexer = new();
-
-		List<Token> tokens = lexer.Lex(source);
-		
-		Parser parser = new(tokens);
-
-		AstNode rootNode = parser.Parse();
-		rootNode.Display();
-
-		Validator validator = new();
-		validator.Val(rootNode);
-
-		CodeGenerator codeGenerator = new();
-		File.WriteAllText("output.asm", codeGenerator.Gen(rootNode));
 	}
 }

@@ -17,13 +17,14 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
-  <!-- Copied next to the test assembly so integration tests can use them. -->
+  <!-- Copied next to the test assembly so tests can use them. -->
   <ItemGroup>
-    <None Include="..\run.sh;..\runtime.asm" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\run.sh;..\runtime.asm;..\feature-tour.gxc" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\GXCompiler.csproj" />
+    <ProjectReference Include="..\GXCompiler.LanguageServer\GXCompiler.LanguageServer.csproj" />
   </ItemGroup>
 
 </Project>

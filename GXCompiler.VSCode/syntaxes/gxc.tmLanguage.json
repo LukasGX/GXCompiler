@@ -1,0 +1,199 @@
+{
+	"$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+	"name": "GXCode",
+	"patterns": [
+		{ "include": "#comments" },
+		{ "include": "#strings" },
+		{ "include": "#preprocessor" },
+		{ "include": "#classes" },
+		{ "include": "#keywords" },
+		{ "include": "#types" },
+		{ "include": "#constants" },
+		{ "include": "#numbers" },
+		{ "include": "#outputVariables" },
+		{ "include": "#operators" },
+		{ "include": "#functions" },
+		{ "include": "#variables" },
+		{ "include": "#punctuation" }
+	],
+	"repository": {
+		"comments": {
+			"patterns": [
+				{
+					"name": "comment.block.triple-slash.gxc",
+					"begin": "//(?=/)",
+					"end": "///"
+				},
+				{
+					"name": "comment.line.double-slash.gxc",
+					"match": "//.*$"
+				}
+			]
+		},
+		"strings": {
+			"name": "string.quoted.double.gxc",
+			"begin": "\"",
+			"end": "\"",
+			"beginCaptures": {
+				"0": { "name": "punctuation.definition.string.begin.gxc" }
+			},
+			"endCaptures": {
+				"0": { "name": "punctuation.definition.string.end.gxc" }
+			},
+			"patterns": [
+				{
+					"name": "constant.character.escape.gxc",
+					"match": "\\\\[\"\\\\nt]"
+				},
+				{
+					"name": "invalid.illegal.unknown-escape.gxc",
+					"match": "\\\\."
+				}
+			]
+		},
+		"preprocessor": {
+			"patterns": [
+				{
+					"name": "meta.preprocessor.namespace.gxc",
+					"match": "(#)\\s*(ns)\\b(?:\\s+(\\p{L}[\\p{L}\\p{Nd}_]*))?",
+					"captures": {
+						"1": { "name": "punctuation.definition.directive.gxc" },
+						"2": { "name": "keyword.control.directive.gxc" },
+						"3": { "name": "entity.name.namespace.gxc" }
+					}
+				},
+				{
+					"name": "meta.preprocessor.using.gxc",
+					"match": "\\b(using)\\b(?:\\s+(\\p{L}[\\p{L}\\p{Nd}_]*))?",
+					"captures": {
+						"1": { "name": "keyword.control.directive.gxc" },
+						"2": { "name": "entity.name.namespace.gxc" }
+					}
+				}
+			]
+		},
+		"classes": {
+			"patterns": [
+				{
+					"match": "\\b(class)\\s+(\\p{L}[\\p{L}\\p{Nd}_]*)",
+					"captures": {
+						"1": { "name": "storage.type.gxc" },
+						"2": { "name": "entity.name.class.gxc" }
+					}
+				},
+				{
+					"name": "storage.modifier.gxc",
+					"match": "\\bprivate\\b"
+				}
+			]
+		},
+		"keywords": {
+			"patterns": [
+				{
+					"name": "keyword.control.gxc",
+					"match": "\\b(if|else|switch|case|default|repeat|iterate|while|continue|break|exit|try|treat|afterwards|return|out|shout)\\b"
+				},
+				{
+					"name": "keyword.operator.logical.gxc",
+					"match": "\\bxor\\b"
+				},
+				{
+					"name": "keyword.other.gxc",
+					"match": "\\b(entrypoint|new|inst|ns)\\b"
+				}
+			]
+		},
+		"types": {
+			"name": "storage.type.gxc",
+			"match": "\\b(str|int|dec|bool|rex|class|method|init)\\b"
+		},
+		"constants": {
+			"name": "constant.language.gxc",
+			"match": "\\b(true|false)\\b"
+		},
+		"numbers": {
+			"name": "constant.numeric.gxc",
+			"match": "(?<![\\p{L}\\p{Nd}_])\\d+(\\.\\d*)?"
+		},
+		"outputVariables": {
+			"match": "(?<!\\|)(\\|)(?!\\|)\\s*(\\p{L}[\\p{L}\\p{Nd}_]*)?",
+			"captures": {
+				"1": { "name": "punctuation.separator.output-variable.gxc" },
+				"2": { "name": "variable.parameter.gxc" }
+			}
+		},
+		"operators": {
+			"patterns": [
+				{
+					"name": "keyword.operator.comparison.gxc",
+					"match": "===|==|!=|<=|>=|<|>"
+				},
+				{
+					"name": "keyword.operator.assignment.compound.gxc",
+					"match": "\\+=|-=|\\*=|/=|\\^="
+				},
+				{
+					"name": "keyword.operator.logical.gxc",
+					"match": "&&|\\|\\||!"
+				},
+				{
+					"name": "keyword.operator.increment-decrement.gxc",
+					"match": "\\+\\+|--"
+				},
+				{
+					"name": "keyword.operator.assignment.gxc",
+					"match": "="
+				},
+				{
+					"name": "keyword.operator.arithmetic.gxc",
+					"match": "[-+*/^]"
+				}
+			]
+		},
+		"functions": {
+			"name": "entity.name.function.gxc",
+			"match": "(?<![\\p{L}\\p{Nd}_])\\p{L}[\\p{L}\\p{Nd}_]*(?=\\s*\\()"
+		},
+		"variables": {
+			"name": "variable.other.gxc",
+			"match": "(?<![\\p{L}\\p{Nd}_])\\p{L}[\\p{L}\\p{Nd}_]*"
+		},
+		"punctuation": {
+			"patterns": [
+				{
+					"name": "punctuation.section.braces.begin.gxc",
+					"match": "\\{"
+				},
+				{
+					"name": "punctuation.section.braces.end.gxc",
+					"match": "\\}"
+				},
+				{
+					"name": "punctuation.section.parens.begin.gxc",
+					"match": "\\("
+				},
+				{
+					"name": "punctuation.section.parens.end.gxc",
+					"match": "\\)"
+				},
+				{
+					"name": "punctuation.section.brackets.begin.gxc",
+					"match": "\\["
+				},
+				{
+					"name": "punctuation.section.brackets.end.gxc",
+					"match": "\\]"
+				},
+				{
+					"name": "punctuation.terminator.statement.gxc",
+					"match": ";"
+				},
+				{
+					"name": "punctuation.separator.comma.gxc",
+					"match": ","
+				}
+			]
+		}
+	},
+	"scopeName": "source.gxc"
+}

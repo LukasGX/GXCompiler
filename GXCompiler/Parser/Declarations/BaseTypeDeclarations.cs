@@ -20,6 +20,6 @@ public partial class Parser
         ExpressionNode value = ParseExpression(TokenType.Semicolon, "Expression cannot be empty");
         Expect(TokenType.Semicolon);
 
-        return new VariableDeclarationNode(type, identifier.Value, value) { NamePosition = identifier.Position };
+        return new VariableDeclarationNode(type, identifier.Value, value) { NameRange = identifier.Range };
     }
 }

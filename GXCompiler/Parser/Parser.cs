@@ -20,29 +20,34 @@ public partial class Parser(List<Token> tks)
     }
 
     /// <summary>
-    /// Where something is missing: directly after the previous token, ignoring comments.
+    /// Where something is missing: an empty range directly after the previous token, ignoring comments.
     /// </summary>
-    private Position MissingPosition
+    private Range MissingRange
     {
         get
         {
             for (int i = position - 1; i >= 0; i--)
                 if (tokens[i].TokenType != TokenType.Comment && tokens[i].End is Position end)
-                    return end;
+                    return new Range(end, end);
 
-            return Current.Position;
+            return Current.Range;
         }
+    }
+
+    private static Range? Join(Range? first, Range? last)
+    {
+        return first is Range f && last is Range l ? new Range(f.Start, l.End) : null;
     }
 
     private static IdentifierNode ToIdentifier(Token token)
     {
-        return new IdentifierNode(token.Value) { Position = token.Position };
+        return new IdentifierNode(token.Value) { Range = token.Range };
     }
 
     private Token Expect(TokenType type)
     {
         if (Current.TokenType != type)
-            throw new ParserException($"Expected {type}, got {Current.TokenType}", MissingPosition);
+            throw new ParserException($"Expected {type}, got {Current.TokenType}", MissingRange);
 
         return Advance();
     }
@@ -50,7 +55,7 @@ public partial class Parser(List<Token> tks)
     private Token Expect(TokenType firstType, params TokenType[] otherTypes)
     {
         if (Current.TokenType != firstType && !otherTypes.Contains(Current.TokenType))
-            throw new ParserException($"Expected {firstType} or {string.Join(" or ", otherTypes)}, got {Current.TokenType}", MissingPosition);
+            throw new ParserException($"Expected {firstType} or {string.Join(" or ", otherTypes)}, got {Current.TokenType}", MissingRange);
 
         return Advance();
     }
@@ -82,7 +87,7 @@ public partial class Parser(List<Token> tks)
                 default:
                     throw new ParserException(
                         $"Unexpected Token: {Current.TokenType}",
-                        Current.Position
+                        Current.Range
                     );
             }
         }
@@ -101,12 +106,12 @@ public partial class Parser(List<Token> tks)
 
         Expect(TokenType.RightBrace);
 
-        return new EntrypointNode(body) { Position = keyword.Position };
+        return new EntrypointNode(body) { Range = keyword.Range };
     }
 
     private BlockNode ParseBlock()
     {
-        BlockNode block = new() { Position = Current.Position };
+        BlockNode block = new() { Range = Current.Range };
 
         while (Current.TokenType != TokenType.RightBrace &&
                Current.TokenType != TokenType.EOF)
@@ -124,9 +129,9 @@ public partial class Parser(List<Token> tks)
 
     private StatementNode ParseStatement()
     {
-        Position start = Current.Position;
+        Range start = Current.Range;
         StatementNode statement = ParseStatementContent();
-        statement.Position = start;
+        statement.Range = start;
         return statement;
     }
 
@@ -170,6 +175,6 @@ public partial class Parser(List<Token> tks)
         else if (t == TokenType.Break)
             return ParseBreakStmnt();
 
-        throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Position);
+        throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Range);
     }
 }

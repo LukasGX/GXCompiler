@@ -5,7 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);GXCompiler.Tests/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);GXCompiler.Tests/**;GXCompiler.LanguageServer/**;GXCompiler.VSCode/**</DefaultItemExcludes>
   </PropertyGroup>
 
 </Project>

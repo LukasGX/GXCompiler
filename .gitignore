@@ -1,6 +1,7 @@
 obj/
 bin/
 .vscode/
+!GXCompiler.VSCode/.vscode/
 TODO.*
 X/*.asm
 *.o

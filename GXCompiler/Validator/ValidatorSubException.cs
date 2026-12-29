@@ -2,9 +2,9 @@ namespace GXCompiler.GXValidator;
 
 /// <summary>
 /// One error found while validating. Never thrown on its own, see <see cref="ValidatorException"/>.
-/// The position is null if the error has no place in the source code.
+/// The range is null if the error has no place in the source code.
 /// </summary>
-public class ValidatorSubException(string message, Position? position) : Exception(message)
+public class ValidatorSubException(string message, Range? range) : Exception(message)
 {
-    public Position? Position { get; } = position;
+    public Range? Range { get; } = range;
 }

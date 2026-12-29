@@ -1,0 +1,79 @@
+{
+	"name": "gxcode",
+	"displayName": "GXCode",
+	"description": "Syntax highlighting and error marking for GXCode files.",
+	"version": "1.0.0",
+	"publisher": "LukasGX",
+	"license": "GPL-3.0-only",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/LukasGX/GXCompiler",
+		"directory": "GXCompiler.VSCode"
+	},
+	"icon": "icon.png",
+	"engines": {
+		"vscode": "^1.116.0"
+	},
+	"categories": [
+		"Programming Languages"
+	],
+	"contributes": {
+		"languages": [
+			{
+				"id": "gxc",
+				"aliases": [
+					"GXCode",
+					"gxc"
+				],
+				"extensions": [
+					".gxc"
+				],
+				"configuration": "./language-configuration.json"
+			}
+		],
+		"grammars": [
+			{
+				"language": "gxc",
+				"scopeName": "source.gxc",
+				"path": "./syntaxes/gxc.tmLanguage.json"
+			}
+		],
+		"configuration": {
+			"title": "GXCode",
+			"properties": {
+				"gxcode.dotnetPath": {
+					"type": "string",
+					"default": "dotnet",
+					"scope": "machine",
+					"markdownDescription": "Path of the `dotnet` program that runs the GXCode language server. It must be .NET 10 or newer."
+				}
+			}
+		}
+	},
+	"main": "./dist/extension.js",
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": true
+		},
+		"virtualWorkspaces": {
+			"supported": "limited",
+			"description": "Only syntax highlighting is available."
+		}
+	},
+	"scripts": {
+		"check": "tsc",
+		"build:client": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --minify --outfile=dist/extension.js",
+		"build:server": "dotnet publish ../GXCompiler.LanguageServer -c Release -o server -p:UseAppHost=false",
+		"build": "npm run check && npm run build:client && npm run build:server",
+		"vscode:prepublish": "npm run build",
+		"package": "vsce package"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"@types/vscode": "~1.116.0",
+		"@vscode/vsce": "^4.1.1",
+		"esbuild": "^0.28.2",
+		"typescript": "^7.1.2",
+		"vscode-languageclient": "^12.0.0"
+	}
+}

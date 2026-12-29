@@ -17,3 +17,19 @@ jobs:
           dotnet-version: 10.0.x
       - run: sudo apt-get update && sudo apt-get install -y nasm
       - run: dotnet test GXCompiler.slnx
+
+  extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: GXCompiler.VSCode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run package

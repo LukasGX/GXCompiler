@@ -148,7 +148,7 @@ public class Lexer()
                     }
 
                     if (backslashCount % 2 == 1 && current is not ('"' or '\\' or 'n' or 't'))
-                        throw new LexerException($"Unknown escape sequence: \\{current}", MoveTo(i - 1));
+                        throw new LexerException($"Unknown escape sequence: \\{current}", new Range(MoveTo(i - 1), 2));
 
                     value += current;
 
@@ -161,7 +161,7 @@ public class Lexer()
                 }
 
                 if (!closed)
-                    throw new LexerException("Unterminated string literal", start);
+                    throw new LexerException("Unterminated string literal", new Range(start, 1));
 
                 tokens.Add(new Token(
                     TokenType.Literal,
@@ -215,7 +215,7 @@ public class Lexer()
                         }
 
                         if (!closed)
-                            throw new LexerException("Unterminated multi-line comment", start);
+                            throw new LexerException("Unterminated multi-line comment", new Range(start, 3));
 
                         value = value[..^2];
 
@@ -450,7 +450,7 @@ public class Lexer()
                     continue;
                 }
                 else
-                    throw new LexerException($"Unknown character: {c}", start);
+                    throw new LexerException($"Unknown character: {c}", new Range(start, 1));
             }
 
             if (c == '|')
@@ -592,7 +592,7 @@ public class Lexer()
                     break;
 
                 default:
-                    throw new LexerException($"Unknown character: {c}", start);
+                    throw new LexerException($"Unknown character: {c}", new Range(start, 1));
             }
         }
 
@@ -623,7 +623,7 @@ public class Lexer()
                 dots++;
 
             if (dots > 1)
-                throw new LexerException("Unknown character .", start with { Column = start.Column + number.Length });
+                throw new LexerException("Unknown character .", new Range(start with { Column = start.Column + number.Length }, 1));
 
             number += source[i];
             i++;

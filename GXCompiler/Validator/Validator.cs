@@ -22,13 +22,13 @@ public class Validator
 
         if (Errors.Count > 0)
             throw new ValidatorException([.. Errors
-                .OrderBy(e => e.Position?.Line ?? 0)
-                .ThenBy(e => e.Position?.Column ?? 0)]);
+                .OrderBy(e => e.Range?.Start.Line ?? 0)
+                .ThenBy(e => e.Range?.Start.Column ?? 0)]);
     }
 
-    private void Report(string message, Position? position)
+    private void Report(string message, Range? range)
     {
-        Errors.Add(new ValidatorSubException(message, position));
+        Errors.Add(new ValidatorSubException(message, range));
     }
 
     private void EnterScope()
@@ -159,7 +159,7 @@ public class Validator
                 break;
 
             default:
-                Report($"Unexpected node {node.GetType()}", node.Position);
+                Report($"Unexpected node {node.GetType()}", node.Range);
                 break;
         }
     }
@@ -197,23 +197,23 @@ public class Validator
                     prev is not (IfNode or ElseIfNode))
                 {
                     string kind = st is ElseNode ? "else" : "else if";
-                    Report($"Orphaned {kind} statement.", st.Position);
+                    Report($"Orphaned {kind} statement.", st.Range);
                 }
                 else if (st is CaseNode or DefaultNode &&
                     parentType != typeof(SwitchNode))
                 {
                     string kind = st is CaseNode ? "case" : "default";
-                    Report($"Orphaned {kind} statement.", st.Position);
+                    Report($"Orphaned {kind} statement.", st.Range);
                 }
                 else if (parentType == typeof(SwitchNode) &&
                         st is not (CaseNode or DefaultNode))
                 {
-                    Report($"{st.GetType()} not allowed inside switch statements.", st.Position);
+                    Report($"{st.GetType()} not allowed inside switch statements.", st.Range);
                 }
                 else if (st is ContinueNode or BreakNode && LoopDepth == 0)
                 {
                     string kind = st is ContinueNode ? "continue" : "break";
-                    Report($"Orphaned {kind} statement.", st.Position);
+                    Report($"Orphaned {kind} statement.", st.Range);
                 }
 
                 Validate(st);
@@ -231,14 +231,14 @@ public class Validator
     private void ValidateVariableDeclaration(VariableDeclarationNode node)
     {
         if (CurrentScope.Lookup(node.Name) is not null)
-            Report($"Variable {node.Name} already exists.", node.NamePosition);
+            Report($"Variable {node.Name} already exists.", node.NameRange);
 
         if (node.Value is not null)
         {
             string valueType = CheckExpression(node.Value);
 
             if (!IsAssignable(valueType, node.Type))
-                Report($"Cannot assign {valueType} to {node.Type}.", node.Value.Start);
+                Report($"Cannot assign {valueType} to {node.Type}.", node.Value.FullRange);
         }
 
         int? length = node.Value is ArrayNode arn ? arn.Elements.Length : null;
@@ -253,12 +253,12 @@ public class Validator
         if (node.Type == "ns")
         {
             if (Namespace is not null)
-                Report("Namespace already defined.", node.Position);
+                Report("Namespace already defined.", node.Range);
 
             Namespace = node.Value;
         }
         else
-            Report($"Unknown directive {node.Type}", node.Position);
+            Report($"Unknown directive {node.Type}", node.Range);
     }
 
     private void ValidateOut(OutNode node)
@@ -284,7 +284,7 @@ public class Validator
         if (conditionType is not ("Bool" or ""))
             Report(
                 $"If condition must be Bool, got {conditionType}.",
-                node.Condition.Start
+                node.Condition.FullRange
             );
 
         ValidateBlock(node.Body, typeof(IfNode));
@@ -297,7 +297,7 @@ public class Validator
         if (conditionType is not ("Bool" or ""))
             Report(
                 $"Else if condition must be Bool, got {conditionType}.",
-                node.Condition.Start
+                node.Condition.FullRange
             );
 
         ValidateBlock(node.Body, typeof(ElseIfNode));
@@ -318,7 +318,7 @@ public class Validator
             identifierType != "Bool" &&
             identifierType != ""
         )
-            Report($"Switch identifier cannot be {identifierType}.", node.Identifier.Position);
+            Report($"Switch identifier cannot be {identifierType}.", node.Identifier.Range);
 
         string outerSwitchType = SwitchType;
         SwitchType = identifierType;
@@ -336,9 +336,9 @@ public class Validator
             identifierType != "Bool" &&
             identifierType != ""
         )
-            Report($"Case expression cannot be {identifierType}.", node.Expression.Start);
+            Report($"Case expression cannot be {identifierType}.", node.Expression.FullRange);
         else if (SwitchType != "" && !IsAssignable(identifierType, SwitchType))
-            Report($"Case of type {identifierType} does not fit switch on {SwitchType}.", node.Expression.Start);
+            Report($"Case of type {identifierType} does not fit switch on {SwitchType}.", node.Expression.FullRange);
 
         ValidateBlock(node.Body, typeof(CaseNode));
     }
@@ -352,7 +352,7 @@ public class Validator
     {
         // Only the whole part of a Dec count is used, and it must fit into Int.
         if (node.Count is NumberNode n && n.Value.ToString()!.Contains('.'))
-            ValidateNumber(new NumberNode(n.Value.ToString()!.Split('.')[0]) { Position = n.Position });
+            ValidateNumber(new NumberNode(n.Value.ToString()!.Split('.')[0]) { Range = n.Range });
 
         string countType = CheckExpression(node.Count);
 
@@ -360,7 +360,7 @@ public class Validator
             countType != "Dec" &&
             countType != ""
         )
-            Report($"Repeat count cannot be {countType}.", node.Count.Start);
+            Report($"Repeat count cannot be {countType}.", node.Count.FullRange);
 
         ValidateLoopBody(node, node.Body, node.Output, "Int");
     }
@@ -371,7 +371,7 @@ public class Validator
 
         // An empty type means the array itself already caused an error.
         if (arrType != "" && !arrType.EndsWith("[]"))
-            Report($"Cannot iterate over {arrType}", node.Array.Position);
+            Report($"Cannot iterate over {arrType}", node.Array.Range);
 
         ValidateLoopBody(
             node,
@@ -391,9 +391,9 @@ public class Validator
 
         if (output is not null)
         {
-            // An output variable that is not written in the source code has no position of its own.
+            // An output variable that is not written in the source code has no range of its own.
             if (CurrentScope.Lookup(output.Name) is not null)
-                Report($"Variable {output.Name} already exists.", output.Position ?? loop.Position);
+                Report($"Variable {output.Name} already exists.", output.Range ?? loop.Range);
 
             CurrentScope.Declare(new Symbol(output.Name, outputType));
         }
@@ -411,7 +411,7 @@ public class Validator
         if (conditionType is not ("Bool" or ""))
             Report(
                 $"While condition must be Bool, got {conditionType}.",
-                node.Condition.Start
+                node.Condition.FullRange
             );
 
         ValidateLoopBody(node, node.Body);
@@ -425,7 +425,7 @@ public class Validator
             type != "Dec" &&
             type != ""
         )
-            Report($"Cannot increment {type}.", node.Identifier.Position);
+            Report($"Cannot increment {type}.", node.Identifier.Range);
     }
 
     private void ValidateDecrement(DecrementNode node)
@@ -436,7 +436,7 @@ public class Validator
             type != "Dec" &&
             type != ""
         )
-            Report($"Cannot decrement {type}.", node.Identifier.Position);
+            Report($"Cannot decrement {type}.", node.Identifier.Range);
     }
 
     /// <summary>
@@ -447,10 +447,10 @@ public class Validator
         string value = node.Value.ToString()!;
 
         if (!value.Contains('.') && !long.TryParse(value, out _))
-            Report($"Integer overflow: {value} does not fit into Int.", node.Position);
+            Report($"Integer overflow: {value} does not fit into Int.", node.Range);
 
         if (value.Contains('.') && !double.IsFinite(double.Parse(value, CultureInfo.InvariantCulture)))
-            Report($"Decimal overflow: {value} does not fit into Dec.", node.Position);
+            Report($"Decimal overflow: {value} does not fit into Dec.", node.Range);
     }
 
     /// <summary>
@@ -462,7 +462,7 @@ public class Validator
 
         // Only += works on Str. The other operators have already reported it as an error.
         if ((IsNumeric(targetType) || targetType == "Str" && isPlus) && !IsAssignable(type, targetType))
-            Report($"Cannot assign {type} to {targetType}.", value.Start);
+            Report($"Cannot assign {type} to {targetType}.", value.FullRange);
     }
 
     private void ValidateAssign(AssignNode node)
@@ -471,9 +471,9 @@ public class Validator
         string ntype = CheckExpression(node.NewValue);
 
         if (otype.EndsWith("[]"))
-            Report($"Cannot assign to whole array '{node.Identifier.Name}'.", node.Identifier.Position);
+            Report($"Cannot assign to whole array '{node.Identifier.Name}'.", node.Identifier.Range);
         else if (!IsAssignable(ntype, otype))
-            Report($"Cannot assign {ntype} to {otype}.", node.NewValue.Start);
+            Report($"Cannot assign {ntype} to {otype}.", node.NewValue.FullRange);
     }
 
     private void ValidatePlusAssign(PlusAssignNode node)
@@ -485,7 +485,7 @@ public class Validator
             type != "Str" &&
             type != ""
         )
-            Report($"Cannot plusassign on {type}.", node.Identifier.Position);
+            Report($"Cannot plusassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value, isPlus: true);
     }
@@ -498,7 +498,7 @@ public class Validator
             type != "Dec" &&
             type != ""
         )
-            Report($"Cannot minusassign on {type}.", node.Identifier.Position);
+            Report($"Cannot minusassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value);
     }
@@ -511,7 +511,7 @@ public class Validator
             type != "Dec" &&
             type != ""
         )
-            Report($"Cannot multiplyassign on {type}.", node.Identifier.Position);
+            Report($"Cannot multiplyassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value);
     }
@@ -524,7 +524,7 @@ public class Validator
             type != "Dec" &&
             type != ""
         )
-            Report($"Cannot divideassign on {type}.", node.Identifier.Position);
+            Report($"Cannot divideassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value);
 
@@ -539,7 +539,7 @@ public class Validator
             type != "Dec" &&
             type != ""
         )
-            Report($"Cannot powerassign on {type}.", node.Identifier.Position);
+            Report($"Cannot powerassign on {type}.", node.Identifier.Range);
 
         CheckExponent(node.Value);
     }
@@ -552,7 +552,7 @@ public class Validator
 
             if (!IsAssignable(type, node.Type[..^2]))
             {
-                Report($"{type} cannot be inserted into {node.Type}", xpn.Start);
+                Report($"{type} cannot be inserted into {node.Type}", xpn.FullRange);
                 return;
             }
         }
@@ -598,7 +598,7 @@ public class Validator
                 identifier.Type = CurrentScope.Lookup(identifier.Name)?.Type;
 
                 if (identifier.Type is null)
-                    Report($"Unknown identifier '{identifier.Name}'.", identifier.Position);
+                    Report($"Unknown identifier '{identifier.Name}'.", identifier.Range);
 
                 return identifier.Type ?? "";
 
@@ -612,7 +612,7 @@ public class Validator
                 return binary.Type = CheckBinary(binary);
 
             default:
-                Report($"Unexpected node {node.GetType()}", node.Position);
+                Report($"Unexpected node {node.GetType()}", node.Range);
                 return "";
         }
     }
@@ -625,14 +625,14 @@ public class Validator
         if (indexType is not ("Int" or ""))
             Report(
                 $"Array index must be Int, got {(node.Access is NumberNode n ? n.Value : indexType)}.",
-                node.Access.Start
+                node.Access.FullRange
             );
 
         Symbol? symbol = CurrentScope.Lookup(node.Array.Name);
 
         if (symbol is null)
         {
-            Report($"Unknown identifier '{node.Array.Name}'.", node.Array.Position);
+            Report($"Unknown identifier '{node.Array.Name}'.", node.Array.Range);
             return "";
         }
 
@@ -642,7 +642,7 @@ public class Validator
 
         if (!symbol.Type.EndsWith("[]"))
         {
-            Report($"Identifier '{node.Array.Name}' is not an array.", node.Array.Position);
+            Report($"Identifier '{node.Array.Name}' is not an array.", node.Array.Range);
             return "";
         }
 
@@ -651,7 +651,7 @@ public class Validator
             symbol.Length is int length && (index < 0 || index >= length))
             Report(
                 $"Index {index} is out of range for '{node.Array.Name}' with {length} elements.",
-                node.Access.Start
+                node.Access.FullRange
             );
 
         node.Array.Type = symbol.Type;
@@ -665,7 +665,7 @@ public class Validator
         if (node.Operator == "!")
         {
             if (type is not ("Bool" or ""))
-                Report($"Operator not requires Bool, got {type}", node.Position);
+                Report($"Operator not requires Bool, got {type}", node.Range);
 
             return "Bool";
         }
@@ -673,7 +673,7 @@ public class Validator
         if (type == "" || IsNumeric(type))
             return type;
 
-        Report($"Operator {node.Operator} cannot be applied on {type}", node.Position);
+        Report($"Operator {node.Operator} cannot be applied on {type}", node.Range);
         return "";
     }
 
@@ -689,7 +689,7 @@ public class Validator
             if (left == "" || IsNumeric(left))
                 return left;
 
-            Report($"Operator ^ cannot be applied on {left}", node.Position);
+            Report($"Operator ^ cannot be applied on {left}", node.Range);
             return "";
         }
 
@@ -700,7 +700,7 @@ public class Validator
             string name = op switch { "&&" => "and", "||" => "or", _ => op };
 
             if (left is not ("Bool" or "") || right is not ("Bool" or ""))
-                Report($"Operator {name} requires Bool, got {left} and {right}", node.Position);
+                Report($"Operator {name} requires Bool, got {left} and {right}", node.Range);
 
             return "Bool";
         }
@@ -714,11 +714,11 @@ public class Validator
             return comparison ? "Bool" : "";
 
         if (left != right && !(IsNumeric(left) && IsNumeric(right)))
-            Report($"Operator {op} cannot be applied on elements of type {left} and {right}", node.Position);
+            Report($"Operator {op} cannot be applied on elements of type {left} and {right}", node.Range);
         else if (op == "+" && left == "Str")
             return "Str";
         else if (!IsNumeric(left) && !((op is "==" or "!=") && (left is "Str" or "Bool")))
-            Report($"Operator {op} cannot be applied on {left}", node.Position);
+            Report($"Operator {op} cannot be applied on {left}", node.Range);
         else if (!comparison)
             return left == "Dec" ? left : right;
 
@@ -728,7 +728,7 @@ public class Validator
     private void CheckDivisor(ExpressionNode divisor)
     {
         if (divisor is NumberNode n && n.Value.ToString()!.All(c => c is '-' or '0' or '.'))
-            Report("Cannot divide by zero.", divisor.Start);
+            Report("Cannot divide by zero.", divisor.FullRange);
     }
 
     private void CheckExponent(ExpressionNode exponent)
@@ -736,8 +736,8 @@ public class Validator
         string type = CheckExpression(exponent);
 
         if (type is not ("Int" or ""))
-            Report($"Exponent must be Int, got {type}.", exponent.Start);
+            Report($"Exponent must be Int, got {type}.", exponent.FullRange);
         else if (exponent is NumberNode n && long.TryParse(n.Value.ToString(), out long value) && value < 0)
-            Report("Exponent cannot be negative.", exponent.Start);
+            Report("Exponent cannot be negative.", exponent.FullRange);
     }
 }

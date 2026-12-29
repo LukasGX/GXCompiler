@@ -12,7 +12,7 @@ public partial class Parser
     private ExpressionNode ParseExpression(TokenType stop, string emptyMessage)
     {
         if (Current.TokenType == stop)
-            throw new ParserException(emptyMessage, MissingPosition);
+            throw new ParserException(emptyMessage, MissingRange);
 
         return ParseExpression();
     }
@@ -33,7 +33,7 @@ public partial class Parser
             return ParseComparison();
 
         Token not = Advance();
-        return new UnaryExpressionNode("!", ParseNot()) { Position = not.Position };
+        return Unary(not, "!", ParseNot());
     }
 
     private ExpressionNode ParseComparison()
@@ -68,9 +68,9 @@ public partial class Parser
             Token tk = Advance();
             NumberNode number = new(tk.Value[1..])
             {
-                Position = tk.Position with { Column = tk.Column + 1 }
+                Range = tk.Range with { Start = tk.Position with { Column = tk.Column + 1 } }
             };
-            return new UnaryExpressionNode("-", ParsePowerOf(number)) { Position = tk.Position };
+            return Unary(tk, "-", ParsePowerOf(number));
         }
 
         if (Current.TokenType != TokenType.Minus)
@@ -81,9 +81,9 @@ public partial class Parser
 
         // Keeps the smallest Int writable, whose positive counterpart does not fit.
         if (operand is NumberNode n && !n.Value.ToString()!.StartsWith('-'))
-            return new NumberNode("-" + n.Value) { Position = minus.Position };
+            return new NumberNode("-" + n.Value) { Range = Join(minus.Range, operand.FullRange) };
 
-        return new UnaryExpressionNode("-", operand) { Position = minus.Position };
+        return Unary(minus, "-", operand);
     }
 
     /// <summary>Parses "^ exponent" if present. Right-associative: 2 ^ 3 ^ 2 is 2 ^ (3 ^ 2).</summary>
@@ -102,9 +102,9 @@ public partial class Parser
 
         switch (tk.TokenType)
         {
-            case TokenType.Literal: return new LiteralNode(tk.Value) { Position = tk.Position };
-            case TokenType.Number: return new NumberNode(tk.Value) { Position = tk.Position };
-            case TokenType.BoolLiteral: return new BoolLiteralNode(bool.Parse(tk.Value)) { Position = tk.Position };
+            case TokenType.Literal: return new LiteralNode(tk.Value) { Range = tk.Range };
+            case TokenType.Number: return new NumberNode(tk.Value) { Range = tk.Range };
+            case TokenType.BoolLiteral: return new BoolLiteralNode(bool.Parse(tk.Value)) { Range = tk.Range };
 
             case TokenType.Identifier:
                 IdentifierNode identifier = ToIdentifier(tk);
@@ -114,17 +114,21 @@ public partial class Parser
 
                 Advance();
                 ExpressionNode index = ParseExpression(TokenType.RightBracket, "Array index cannot be empty");
-                Expect(TokenType.RightBracket);
-                return new ArrayAccessNode(identifier, index) { Position = tk.Position };
+                Token bracket = Expect(TokenType.RightBracket);
+                return new ArrayAccessNode(identifier, index)
+                {
+                    Range = tk.Range,
+                    FullRange = Join(tk.Range, bracket.Range)
+                };
 
             case TokenType.LeftParen:
                 ExpressionNode inner = ParseExpression();
-                Expect(TokenType.RightParen);
-                inner.Start = tk.Position;
+                Token paren = Expect(TokenType.RightParen);
+                inner.FullRange = Join(tk.Range, paren.Range);
                 return inner;
 
             default:
-                throw new ParserException($"Unexpected token: {tk.TokenType}", tk.Position);
+                throw new ParserException($"Unexpected token: {tk.TokenType}", tk.Range);
         }
     }
 
@@ -145,8 +149,18 @@ public partial class Parser
     {
         return new BinaryExpressionNode(op.Value, left, right)
         {
-            Position = op.Position,
-            Start = left.Start
+            Range = op.Range,
+            FullRange = Join(left.FullRange, right.FullRange)
+        };
+    }
+
+    /// <summary>The operator is its first character only: in -2 ^ 2, the token also contains the 2.</summary>
+    private static UnaryExpressionNode Unary(Token token, string op, ExpressionNode operand)
+    {
+        return new UnaryExpressionNode(op, operand)
+        {
+            Range = new Range(token.Position, op.Length),
+            FullRange = Join(token.Range, operand.FullRange)
         };
     }
 }

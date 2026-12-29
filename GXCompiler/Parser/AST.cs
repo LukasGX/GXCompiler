@@ -3,10 +3,11 @@ namespace GXCompiler.GXParser;
 public abstract class AstNode
 {
     /// <summary>
-    /// Where the node is in the source code. For a unary or binary expression, this is its operator.
+    /// The part of the source code that stands for the node: the operator of a unary or binary expression,
+    /// the name in an array access, and the first keyword or name of a statement.
     /// Null for nodes that are not written in the source code.
     /// </summary>
-    public Position? Position { get; set; }
+    public Range? Range { get; set; }
 
     public virtual void Display(string indent = "", bool isLast = true)
     {
@@ -18,13 +19,13 @@ public abstract class StatementNode : AstNode {}
 
 public abstract class ExpressionNode : AstNode
 {
-    private Position? start;
+    private Range? fullRange;
 
-    /// <summary>Where the whole expression begins, including parentheses around it.</summary>
-    public Position? Start
+    /// <summary>The whole expression, including parentheses around it.</summary>
+    public Range? FullRange
     {
-        get => start ?? Position;
-        set => start = value;
+        get => fullRange ?? Range;
+        set => fullRange = value;
     }
 }
 
@@ -101,7 +102,7 @@ public class VariableDeclarationNode(string type, string name, ExpressionNode ex
 {
     public string Type { get; set; } = type;
     public string Name { get; set; } = name;
-    public Position? NamePosition { get; set; }
+    public Range? NameRange { get; set; }
     public ExpressionNode Value { get; set; } = expression;
 
     public override void Display(string indent = "", bool isLast = true)

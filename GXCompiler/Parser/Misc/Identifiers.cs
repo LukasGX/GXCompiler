@@ -68,6 +68,6 @@ public partial class Parser
             return new PowerAssignNode(ifn, ParseAssignValue());
         }
         else
-            throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Position);
+            throw new ParserException($"Unexpected token: {Current.TokenType}", Current.Range);
     }
 }
