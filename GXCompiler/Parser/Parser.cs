@@ -89,6 +89,10 @@ public partial class Parser(List<Token> tks)
                         program.Directives.Add(directive);
                     break;
 
+                case TokenType.Const:
+                    ParseStatement(program.Statements, isTopLevel: true);
+                    break;
+
                 default:
                     // One closing brace too many would otherwise cause an error for everything after it.
                     if (!hasReportedOutside)
@@ -96,7 +100,7 @@ public partial class Parser(List<Token> tks)
 
                     hasReportedOutside = true;
 
-                    while (Current.TokenType is not (TokenType.Entrypoint or TokenType.Hashtag or TokenType.EOF))
+                    while (Current.TokenType is not (TokenType.Entrypoint or TokenType.Hashtag or TokenType.Const or TokenType.EOF))
                         Advance();
 
                     Note(Place.Other);
@@ -140,7 +144,7 @@ public partial class Parser(List<Token> tks)
     }
 
     /// <summary>Always moves forward, also if the statement cannot be read.</summary>
-    private void ParseStatement(List<StatementNode> statements)
+    private void ParseStatement(List<StatementNode> statements, bool isTopLevel = false)
     {
         bool outerHasError = hasError;
         hasError = false;
@@ -153,7 +157,7 @@ public partial class Parser(List<Token> tks)
 
         if (hasError)
         {
-            SkipStatement(start);
+            SkipStatement(start, isTopLevel);
 
             // The body of something unknown, such as a keyword with a typing error.
             if (Current.TokenType == TokenType.LeftBrace)
@@ -173,8 +177,10 @@ public partial class Parser(List<Token> tks)
             return ParseShoutStmnt();
         else if (t == TokenType.Exit)
             return ParseExitStmnt();
-        else if (t is TokenType.Str or TokenType.Int or TokenType.Dec or TokenType.Bool)
+        else if (IsType(t))
             return ParseDeclaration();
+        else if (t == TokenType.Const)
+            return ParseConstant();
         else if (t == TokenType.Identifier)
             return ParseIdentifierStmnt();
         else if (t == TokenType.If)

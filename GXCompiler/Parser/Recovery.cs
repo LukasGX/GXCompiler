@@ -11,6 +11,7 @@ public enum Place
     DirectiveType,
     Statement,
     AfterElse,
+    ConstantType,
     Expression,
     AfterValue,
     ArrayName,
@@ -93,6 +94,11 @@ public partial class Parser
 
     private static bool StartsDeclaration(TokenType type)
     {
+        return IsType(type) || type == TokenType.Const;
+    }
+
+    private static bool IsType(TokenType type)
+    {
         return type is TokenType.Str or TokenType.Int or TokenType.Dec or TokenType.Bool;
     }
 
@@ -111,7 +117,8 @@ public partial class Parser
                 return true;
             }
 
-            if (StartsStatement(type) || type is TokenType.Semicolon or TokenType.LeftBrace or TokenType.RightBrace)
+            if (StartsStatement(type) || type is TokenType.Semicolon or TokenType.LeftBrace or TokenType.RightBrace
+                or TokenType.Entrypoint or TokenType.Hashtag)
                 return false;
         }
 
@@ -119,7 +126,7 @@ public partial class Parser
     }
 
     /// <summary>Skips the rest of a statement that could not be read completely.</summary>
-    private void SkipStatement(int start)
+    private void SkipStatement(int start, bool isTopLevel = false)
     {
         // Such a statement was read up to its end, and only something inside of it is wrong.
         if (position > start && tokens[position - 1].TokenType is TokenType.Semicolon or TokenType.RightBrace)
@@ -129,6 +136,9 @@ public partial class Parser
         {
             if (position > start &&
                 (StartsStatement(Current.TokenType) || Current.TokenType == TokenType.Identifier && IsFirstInLine()))
+                return;
+
+            if (isTopLevel && Current.TokenType is TokenType.Entrypoint or TokenType.Hashtag)
                 return;
 
             if (Advance().TokenType == TokenType.Semicolon)

@@ -16,6 +16,7 @@ public class Lexer()
         ["int"] = TokenType.Int,
         ["dec"] = TokenType.Dec,
         ["bool"] = TokenType.Bool,
+        ["const"] = TokenType.Const,
         ["rex"] = TokenType.Rex,
         ["true"] = TokenType.BoolLiteral,
         ["false"] = TokenType.BoolLiteral,

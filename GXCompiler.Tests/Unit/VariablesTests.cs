@@ -16,6 +16,9 @@ public class VariablesTests
     [InlineData("int «a» = 1; while («a» < 3) { «a»++; } repeat («a») {} repeat («a» + 1 | n) { out «a»; }")]
     [InlineData("int[] «a» = [1]; out «a»[0]; out «a»[«a»[0]]; iterate («a») { out «a»[0]; }")]
     [InlineData("int «a» = 1; int[] b = [«a», 2, «a»]; out b[«a»];")]
+    // Constants
+    [InlineData("const int «A» = 1; const int B = «A» + 1; out «A»; int[] s = [«A»]; out s[«A» - 1];")]
+    [InlineData("const int «A» = 1; int b = «A»; switch (b) { case «A» { out «A»; } } «A» = 2; «A»++; «A» += «A»;")]
     // Only the same variable
     [InlineData("int «n» = 1; int nn = 2; out \"n\"; // n\nout «n»;")]
     [InlineData("if (true) { int «n» = 1; out «n»; } if (true) { int n = 2; out n; }")]
@@ -80,6 +83,11 @@ public class VariablesTests
     [InlineData("dec[] a = [1, 2.5];", "dec[] a", "2 elements")]
     [InlineData("bool[] a = [true];", "bool[] a", "1 element")]
     [InlineData("int[] a = [];", "int[] a", "0 elements")]
+    [InlineData("const int A = 60 * 60 * 24;", "const int A = 86400")]
+    [InlineData("const dec A = 1;", "const dec A = 1.0")]
+    [InlineData("const str A = \"a\\n\" + \"b\nc\";", "const str A = \"a\\nb\\nc\"")]
+    [InlineData("const bool A = 1 > 2;", "const bool A = false")]
+    [InlineData("const int A = 1 / 0;", "const int A")]
     [InlineData("repeat (2) {}", "int i", "output variable of `repeat`")]
     [InlineData("str[] s = []; iterate (s | a) {}", "str a", "output variable of `iterate`")]
     [InlineData("iterate (unknown | a) {}", "a", "output variable of `iterate`")]
@@ -95,7 +103,9 @@ public class VariablesTests
     {
         const string source = """
             #ns Demo
+            const int TOP = 1;
             entrypoint() {
+                const int INNER = 1;
                 int a = 1;
                 repeat (2 | row) { dec[] b = [1]; }
                 repeat (2) { out i; }
@@ -103,11 +113,12 @@ public class VariablesTests
             """;
         List<DocumentSymbol> outline = Outline.Create(Checker.Check(source));
 
-        Assert.Equal(["Demo", "entrypoint"], outline.Select(entry => entry.Name));
-        Assert.Equal((5, 1), (outline[1].Range.End.Line, outline[1].Range.End.Character));
+        Assert.Equal(["Demo", "TOP", "entrypoint"], outline.Select(entry => entry.Name));
+        Assert.Equal((SymbolKind.Constant, SymbolKind.Constant), (outline[1].Kind, outline[2].Children!.First().Kind));
+        Assert.Equal((7, 1), (outline[2].Range.End.Line, outline[2].Range.End.Character));
         Assert.Equal(
-            ["a: int", "row: int", "b: dec[]"],
-            outline[1].Children!.Select(entry => $"{entry.Name}: {entry.Detail}"));
+            ["INNER: int", "a: int", "row: int", "b: dec[]"],
+            outline[2].Children!.Select(entry => $"{entry.Name}: {entry.Detail}"));
     }
 
     [Fact]

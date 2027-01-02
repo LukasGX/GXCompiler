@@ -134,10 +134,9 @@ public partial class CodeGenerator
         switch (node)
         {
             case NumberNode n:
-                string value = n.Value.ToString()!;
                 string name = $"num_{++LastId}";
 
-                EmitRoData($"{name} dq {(value.Contains('.') ? value : value + ".0")}");
+                EmitRoData($"{name} dq {DecData(n)}");
                 EmitCode($"movsd {register}, [rel {name}]");
                 return;
 

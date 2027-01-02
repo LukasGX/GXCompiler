@@ -49,7 +49,7 @@ public class RenamingTests
     public void Names_that_are_not_allowed(string name)
     {
         RenameException thrown = Assert.Throws<RenameException>(() => Rename("int «a» = 1;", name));
-        Assert.Equal($"'{name}' is not a valid variable name.", thrown.Message);
+        Assert.Equal($"'{name}' is not a valid name.", thrown.Message);
     }
 
     [Theory]

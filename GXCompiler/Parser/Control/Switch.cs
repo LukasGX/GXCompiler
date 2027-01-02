@@ -29,10 +29,13 @@ public partial class Parser
         Advance();
         Note(Place.CaseValue);
 
-        ExpressionNode value = Current.TokenType is TokenType.Literal or TokenType.Number or TokenType.BoolLiteral
+        // Only a name, so that an array access is not read as a case value.
+        ExpressionNode value = Current.TokenType == TokenType.Identifier
+            ? ToIdentifier(Advance())
+            : Current.TokenType is TokenType.Literal or TokenType.Number or TokenType.BoolLiteral
             ? ParseOperand()
             : MissingExpression(
-                $"Expected {TokenType.Literal} or {TokenType.Number} or {TokenType.BoolLiteral}, got {Current.TokenType}",
+                $"Expected {TokenType.Literal} or {TokenType.Number} or {TokenType.BoolLiteral} or {TokenType.Identifier}, got {Current.TokenType}",
                 MissingRange);
 
         return new CaseNode(value, ParseBody());

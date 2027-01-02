@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
@@ -79,6 +80,9 @@ public partial class CodeGenerator
 
             case BlockNode block:
                 GenerateBlock(block);
+                break;
+
+            case VariableDeclarationNode { IsConstant: true }:
                 break;
 
             case VariableDeclarationNode variableDeclaration:
@@ -207,6 +211,20 @@ public partial class CodeGenerator
         return $"`{text}`";
     }
 
+    /// <summary>
+    /// Writes a number as NASM data of type Dec. NASM does not always round long numbers correctly,
+    /// so they are written as the bits of the value, which the validator calculates with as well.
+    /// </summary>
+    private static string DecData(NumberNode number)
+    {
+        string text = number.Value.ToString()!;
+
+        if (text.Length > 16)
+            return $"0x{BitConverter.DoubleToInt64Bits(double.Parse(text, CultureInfo.InvariantCulture)):X16}";
+
+        return text.Contains('.') ? text : text + ".0";
+    }
+
     private void Pop(string section)
     {
         sections[section].RemoveAt(sections[section].Count - 1);
@@ -273,12 +291,7 @@ public partial class CodeGenerator
         }
         else if (node.Value is NumberNode n)
         {
-            string value = n.Value.ToString()!;
-
-            if (node.Type == "Dec" && !value.Contains('.'))
-                value += ".0";
-
-            EmitData($"{node.Name} dq {value}");
+            EmitData($"{node.Name} dq {(node.Type == "Dec" ? DecData(n) : n.Value)}");
         }
         else if (node.Value is BoolLiteralNode b)
         {
@@ -324,12 +337,7 @@ public partial class CodeGenerator
             }
             else if (e is NumberNode nn)
             {
-                string value = nn.Value.ToString()!;
-
-                if (elementType == "Dec" && !value.Contains('.'))
-                    value += ".0";
-
-                slots.Add(value);
+                slots.Add(elementType == "Dec" ? DecData(nn) : nn.Value.ToString()!);
                 lens.Add("0");
             }
             else if (e is BoolLiteralNode bl)
@@ -578,7 +586,7 @@ public partial class CodeGenerator
         ActiveSection = continueat;
     }
 
-    private void GenerateCase(CaseNode node, IdentifierNode cmp, string continueat, bool first)
+    private void GenerateCase(CaseNode node, ExpressionNode cmp, string continueat, bool first)
     {
         if (!first) Pop(ActiveSection);
 

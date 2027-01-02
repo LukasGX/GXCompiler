@@ -6,7 +6,7 @@ namespace GXCompiler;
 
 /// <summary>
 /// What can be written at a cursor, and what is known there.
-/// The block is null outside of the entrypoint.
+/// The block is null if nothing is known, such as inside of a text.
 /// </summary>
 public record Cursor(Place Place, OpenBlock? Block)
 {

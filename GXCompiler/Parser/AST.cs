@@ -120,7 +120,7 @@ public class UnreadableExpressionNode(ExpressionNode? beginning) : ExpressionNod
     public ExpressionNode? Beginning = beginning;
 }
 
-// Variable declaration
+// Variable or constant declaration
 public class VariableDeclarationNode(string type, string name, ExpressionNode expression) : StatementNode
 {
     public string Type { get; set; } = type;
@@ -128,9 +128,12 @@ public class VariableDeclarationNode(string type, string name, ExpressionNode ex
     public Range? NameRange { get; set; }
     public ExpressionNode Value { get; set; } = expression;
 
+    /// <summary>A constant exists only while compiling: its value is inserted wherever it is used.</summary>
+    public bool IsConstant { get; set; }
+
     public override void Display(string indent = "", bool isLast = true)
     {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}VariableDeclarationNode");
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}{(IsConstant ? "ConstantDeclarationNode" : "VariableDeclarationNode")}");
 
         string childIndent = indent + (isLast ? "    " : "│   ");
 
@@ -234,13 +237,15 @@ public class ElseNode(BlockNode body) : StatementNode
 
 public class SwitchNode(IdentifierNode identifier, BlockNode body) : StatementNode
 {
-    public IdentifierNode Identifier = identifier;
+    /// <summary>The name of a variable, or the value of a constant after validating.</summary>
+    public ExpressionNode Identifier = identifier;
     public BlockNode Body = body;
 
     public override void Display(string indent = "", bool isLast = true)
     {
-        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}SwitchNode: {Identifier.Name}");
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}SwitchNode");
 
+        Identifier.Display(indent + (isLast ? "    " : "│   "), false);
         Body.Display(indent + (isLast ? "    " : "│   "), true);
     }
 }

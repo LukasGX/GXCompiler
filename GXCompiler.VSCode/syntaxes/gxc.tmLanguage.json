@@ -83,7 +83,7 @@
 				},
 				{
 					"name": "storage.modifier.gxc",
-					"match": "\\bprivate\\b"
+					"match": "\\b(private|const)\\b"
 				}
 			]
 		},

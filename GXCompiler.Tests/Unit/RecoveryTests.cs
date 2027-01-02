@@ -48,7 +48,7 @@ public class RecoveryTests
     [InlineData("iterate («»[1, 2] | n) { out n; }")]
     [InlineData("iterate («») { out e; }")]
     [InlineData("switch («»5) { case 1 { out 1; } case true {} }")]
-    [InlineData("int a = 1; switch (a) { case«» a { out 1; } default {} }")]
+    [InlineData("int a = 1; switch (a) { case«» { out 1; } default {} }")]
     [InlineData("repeat (3 |«» 5) { out 1; }")]
     // The missing name could be any unknown name
     [InlineData("int«» = 5;\nout a; if (true) { out a; }")]

@@ -2,6 +2,7 @@ using GXCompiler.GXParser;
 
 namespace GXCompiler.GXValidator;
 
+/// <summary>A declared variable or constant.</summary>
 public class Symbol(string name, string type, int? length = null)
 {
     public string Name = name;
@@ -13,10 +14,18 @@ public class Symbol(string name, string type, int? length = null)
     /// <summary>The name in the declaration. Null for an output variable that is not named in the source code.</summary>
     public Range? NameRange;
 
+    public bool IsConstant;
+
+    /// <summary>The calculated literal of a constant. Null if its value is unknown because of an error.</summary>
+    public ExpressionNode? Value;
+
+    /// <summary>Whether it is declared outside of the entrypoint.</summary>
+    public bool IsTopLevel;
+
     /// <summary>The loop that declares the variable, only set for output variables.</summary>
     public StatementNode? Loop;
 
-    /// <summary>Every place where the variable is read or changed, in source order.</summary>
+    /// <summary>Every place where the variable or constant is read or changed, in source order.</summary>
     public List<Range> References { get; } = [];
 }
 
@@ -52,7 +61,7 @@ public class Scope(Scope? parent = null)
         return Parent?.Lookup(name);
     }
 
-    /// <summary>Every variable that can be used here, the innermost first.</summary>
+    /// <summary>Every variable and constant that can be used here, the innermost first.</summary>
     public List<Symbol> Visible() => [.. Symbols.Values, .. Parent?.Visible() ?? []];
 
     public bool Declare(Symbol symbol)

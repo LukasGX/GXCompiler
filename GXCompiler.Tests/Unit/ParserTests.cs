@@ -209,7 +209,7 @@ public class ParserTests
     public void Switch_with_cases_and_default()
     {
         SwitchNode node = Gx.ParseStatement<SwitchNode>("switch (x) { case 1 {} case \"a\" {} case true {} default {} }");
-        Assert.Equal("x", node.Identifier.Name);
+        Assert.Equal("x", Assert.IsType<IdentifierNode>(node.Identifier).Name);
         Assert.Collection(node.Body.Statements,
             s => Assert.IsType<NumberNode>(Assert.IsType<CaseNode>(s).Expression),
             s => Assert.IsType<LiteralNode>(Assert.IsType<CaseNode>(s).Expression),

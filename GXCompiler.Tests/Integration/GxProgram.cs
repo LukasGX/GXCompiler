@@ -14,9 +14,13 @@ internal static class GxProgram
     /// directory of its own, so tests never overwrite each other's files.
     /// memoryLimitKiB limits the data memory of every process that run.sh starts.
     /// </summary>
-    public static async Task<RunResult> Run(string body, int? memoryLimitKiB = null)
+    public static Task<RunResult> Run(string body, int? memoryLimitKiB = null) =>
+        RunSource(Gx.InEntrypoint(body), memoryLimitKiB);
+
+    /// <summary>Like Run, but with a whole program.</summary>
+    public static async Task<RunResult> RunSource(string source, int? memoryLimitKiB = null)
     {
-        string asm = Gx.Compile(body);
+        string asm = Gx.CompileProgram(source);
         DirectoryInfo dir = Directory.CreateTempSubdirectory("gx-test-");
 
         try

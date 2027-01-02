@@ -47,6 +47,7 @@ Even numbers: ****
 ### Good to know
 
 - The place a result is written to decides how it is calculated: `dec d = 1 / 2;` gives `0.5`, while `int x = 1 / 2;` gives `0` ([ADR 0001](docs/adr/0001-target-type-decides-arithmetic.md)).
+- `const int DAY = 60 * 60 * 24;` declares a constant, inside or outside of `entrypoint`. The compiler calculates its value and every other expression without variables, so an error in one, such as a division by zero, is a compile error ([ADR 0003](docs/adr/0003-constant-expressions-are-calculated-at-compile-time.md)).
 - If you do not name an output variable, `repeat (3) { ... }` provides the current count as `i`, starting at 0, and `iterate (numbers) { ... }` provides the current element as `e`.
 - `^` means power, not XOR: `2 ^ 3` is `8`.
 - A `case` does not need a `break`. Inside a `switch`, `break` and `continue` apply to the surrounding loop.
@@ -100,7 +101,7 @@ The compiler works in four stages:
 | -------------- | ---------------------------------------------------- | ---------------------------------- |
 | Lexer          | [GXCompiler/Lexer](GXCompiler/Lexer)                 | Splits the source code into tokens |
 | Parser         | [GXCompiler/Parser](GXCompiler/Parser)               | Builds the syntax tree             |
-| Validator      | [GXCompiler/Validator](GXCompiler/Validator)         | Checks types, variables and scopes |
+| Validator      | [GXCompiler/Validator](GXCompiler/Validator)         | Checks types, variables and scopes, calculates constant expressions |
 | Code generator | [GXCompiler/CodeGenerator](GXCompiler/CodeGenerator) | Writes the assembly code           |
 
 Two more projects provide the editor support:

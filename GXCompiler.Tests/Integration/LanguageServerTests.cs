@@ -111,7 +111,7 @@ public class LanguageServerTests
             Assert.All(edits.AsArray(), edit => Assert.Equal("sum", (string?)edit!["newText"]));
 
             JsonNode refused = await Ask("textDocument/rename", new { newName = "while" });
-            Assert.Equal("'while' is not a valid variable name.", (string?)refused["error"]!["message"]);
+            Assert.Equal("'while' is not a valid name.", (string?)refused["error"]!["message"]);
 
             JsonNode suggestions = (await Ask("textDocument/completion"))["result"]!;
             suggestions = suggestions is JsonArray ? suggestions : suggestions["items"]!;

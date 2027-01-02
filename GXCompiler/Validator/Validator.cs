@@ -8,7 +8,7 @@ using Microsoft.VisualBasic;
 
 namespace GXCompiler.GXValidator;
 
-public class Validator
+public partial class Validator
 {
     private Scope CurrentScope = new();
     private string? Namespace = null;
@@ -28,10 +28,13 @@ public class Validator
     private string SwitchType = "";
     private readonly List<ValidatorSubException> Errors = [];
 
-    /// <summary>Every declared variable, in source order. Also complete if there are errors.</summary>
+    /// <summary>Every declared variable and constant, in source order. Also complete if there are errors.</summary>
     public List<Symbol> Symbols { get; } = [];
 
-    /// <summary>The innermost block that was still open when the source code ended.</summary>
+    /// <summary>
+    /// The innermost block that was still open when the source code ended.
+    /// Outside of the entrypoint, it stands for the top level.
+    /// </summary>
     public OpenBlock? OpenBlock { get; private set; }
 
     public void Val(AstNode node)
@@ -52,11 +55,18 @@ public class Validator
 
     private void Declare(Symbol symbol)
     {
+        symbol.IsTopLevel = CurrentScope.Parent is null;
         Symbols.Add(symbol);
         CurrentScope.Declare(symbol);
     }
 
-    /// <summary>Finds the variable an identifier refers to and remembers the reference.</summary>
+    private void CheckIsNew(string name, Range? range)
+    {
+        if (name != "" && OpenDepth == 0 && CurrentScope.Lookup(name) is Symbol existing)
+            Report($"{(existing.IsConstant ? "Constant" : "Variable")} {name} already exists.", range);
+    }
+
+    /// <summary>Finds the variable or constant an identifier refers to and remembers the reference.</summary>
     private Symbol? Resolve(IdentifierNode identifier)
     {
         Symbol? symbol = CurrentScope.Lookup(identifier.Name);
@@ -85,6 +95,9 @@ public class Validator
 
     private void Validate(AstNode node)
     {
+        if (ValidateConstantChange(node))
+            return;
+
         switch (node)
         {
             case ProgramNode program:
@@ -196,10 +209,6 @@ public class Validator
                 ValidatePowerAssign(powerAssign);
                 break;
 
-            case ExpressionNode expression:
-                CheckExpression(expression);
-                break;
-
             default:
                 Report($"Unexpected node {node.GetType()}", node.Range);
                 break;
@@ -211,15 +220,25 @@ public class Validator
         foreach (DirectiveNode directive in node.Directives)
             Validate(directive);
 
-        if (node.Entrypoint is null)
+        // Like everything else, the entrypoint only knows the constants above it.
+        foreach (StatementNode statement in node.Statements.Where(statement => !IsBelowEntrypoint(statement)))
+            Validate(statement);
+
+        if (node.Entrypoint is not null)
+            Validate(node.Entrypoint);
+        else if (!node.HasSyntaxErrors)
+            Report("No entrypoint found.", null);
+
+        foreach (StatementNode statement in node.Statements.Where(IsBelowEntrypoint))
+            Validate(statement);
+
+        OpenBlock ??= new OpenBlock(CurrentScope.Visible(), node.Statements.LastOrDefault(), false, null);
+
+        bool IsBelowEntrypoint(StatementNode statement)
         {
-            if (!node.HasSyntaxErrors)
-                Report("No entrypoint found.", null);
-
-            return;
+            return node.Entrypoint?.Range is Range entrypoint && statement.Range is Range range &&
+                (range.Start.Line, range.Start.Column).CompareTo((entrypoint.Start.Line, entrypoint.Start.Column)) > 0;
         }
-
-        Validate(node.Entrypoint);
     }
 
     private void ValidateEntrypoint(EntrypointNode node)
@@ -303,16 +322,25 @@ public class Validator
 
     private void ValidateVariableDeclaration(VariableDeclarationNode node)
     {
-        if (node.Name != "" && OpenDepth == 0 && CurrentScope.Lookup(node.Name) is not null)
-            Report($"Variable {node.Name} already exists.", node.NameRange);
+        CheckIsNew(node.Name, node.NameRange);
 
-        if (node.Value is not null)
-        {
-            string valueType = CheckExpression(node.Value);
+        string valueType = CheckExpression(node.Value);
+        bool isConstantArray = node.IsConstant && node.Type.EndsWith("[]");
+        ExpressionNode? notConstant = node.IsConstant ? FindNotConstant(node.Value) : null;
 
-            if (!IsAssignable(valueType, node.Type))
-                Report($"Cannot assign {valueType} to {node.Type}.", node.Value.FullRange);
-        }
+        if (isConstantArray)
+            Report("A constant cannot be an array.", node.NameRange);
+        else if (notConstant is not null)
+            Report($"Value of constant '{node.Name}' must be a constant expression.", notConstant.FullRange);
+        else if (!IsAssignable(valueType, node.Type))
+            Report($"Cannot assign {valueType} to {node.Type}.", node.Value.FullRange);
+
+        node.Value = Calculate(node.Value, node.Type);
+
+        // An Int value of a Dec constant becomes Dec here, so that it is one wherever the constant is used.
+        ExpressionNode? constant = node.IsConstant && ValueOf(node.Value, node.Type) is object value
+            ? Literal(value, node.Value)
+            : null;
 
         int? length = node.Value is ArrayNode { IsComplete: true } arn ? arn.Elements.Length : null;
 
@@ -322,7 +350,12 @@ public class Validator
             return;
         }
 
-        Declare(new Symbol(node.Name, node.Type, length) { NameRange = node.NameRange });
+        Declare(new Symbol(node.Name, node.Type, length)
+        {
+            NameRange = node.NameRange,
+            IsConstant = node.IsConstant,
+            Value = constant
+        });
     }
 
     private void ValidateDirective(DirectiveNode node)
@@ -342,7 +375,8 @@ public class Validator
     {
         if (node.Value is not null)
         {
-            Validate(node.Value);
+            CheckExpression(node.Value);
+            node.Value = Calculate(node.Value);
         }
     }
 
@@ -350,7 +384,8 @@ public class Validator
     {
         if (node.Value is not null)
         {
-            Validate(node.Value);
+            CheckExpression(node.Value);
+            node.Value = Calculate(node.Value);
         }
     }
 
@@ -364,6 +399,8 @@ public class Validator
                 node.Condition.FullRange
             );
 
+        node.Condition = Calculate(node.Condition, "Bool");
+
         ValidateBlock(node.Body, typeof(IfNode));
     }
 
@@ -376,6 +413,8 @@ public class Validator
                 $"Else if condition must be Bool, got {conditionType}.",
                 node.Condition.FullRange
             );
+
+        node.Condition = Calculate(node.Condition, "Bool");
 
         ValidateBlock(node.Body, typeof(ElseIfNode));
     }
@@ -397,6 +436,8 @@ public class Validator
         )
             Report($"Switch identifier cannot be {identifierType}.", node.Identifier.Range);
 
+        node.Identifier = Calculate(node.Identifier);
+
         string outerSwitchType = SwitchType;
         SwitchType = identifierType;
         ValidateBlock(node.Body, typeof(SwitchNode));
@@ -407,7 +448,9 @@ public class Validator
     {
         string identifierType = CheckExpression(node.Expression);
 
-        if (identifierType != "Str" &&
+        if (FindNotConstant(node.Expression) is not null)
+            Report("Case value must be a literal or constant.", node.Expression.FullRange);
+        else if (identifierType != "Str" &&
             identifierType != "Int" &&
             identifierType != "Dec" &&
             identifierType != "Bool" &&
@@ -416,6 +459,8 @@ public class Validator
             Report($"Case expression cannot be {identifierType}.", node.Expression.FullRange);
         else if (SwitchType != "" && !IsAssignable(identifierType, SwitchType))
             Report($"Case of type {identifierType} does not fit switch on {SwitchType}.", node.Expression.FullRange);
+
+        node.Expression = Calculate(node.Expression, SwitchType);
 
         ValidateBlock(node.Body, typeof(CaseNode));
     }
@@ -427,10 +472,6 @@ public class Validator
 
     private void ValidateRepeat(RepeatNode node)
     {
-        // Only the whole part of a Dec count is used, and it must fit into Int.
-        if (node.Count is NumberNode n && n.Value.ToString()!.Contains('.'))
-            ValidateNumber(new NumberNode(n.Value.ToString()!.Split('.')[0]) { Range = n.Range });
-
         string countType = CheckExpression(node.Count);
 
         if (countType != "Int" &&
@@ -438,6 +479,12 @@ public class Validator
             countType != ""
         )
             Report($"Repeat count cannot be {countType}.", node.Count.FullRange);
+
+        node.Count = Calculate(node.Count);
+
+        // Only the whole part of a Dec count is used, and it must fit into Int.
+        if (node.Count is NumberNode n && n.Value.ToString()!.Contains('.'))
+            ValidateNumber(new NumberNode(n.Value.ToString()!.Split('.')[0]) { Range = n.FullRange });
 
         ValidateLoopBody(node, node.Body, node.Output, "Int");
     }
@@ -471,9 +518,7 @@ public class Validator
         else if (output is not null)
         {
             // An output variable that is not written in the source code has no range of its own.
-            if (OpenDepth == 0 && CurrentScope.Lookup(output.Name) is not null)
-                Report($"Variable {output.Name} already exists.", output.Range ?? loop.Range);
-
+            CheckIsNew(output.Name, output.Range ?? loop.Range);
             Declare(new Symbol(output.Name, outputType) { NameRange = output.Range, Loop = loop });
         }
 
@@ -492,6 +537,8 @@ public class Validator
                 $"While condition must be Bool, got {conditionType}.",
                 node.Condition.FullRange
             );
+
+        node.Condition = Calculate(node.Condition, "Bool");
 
         ValidateLoopBody(node, node.Body);
     }
@@ -553,6 +600,8 @@ public class Validator
             Report($"Cannot assign to whole array '{node.Identifier.Name}'.", node.Identifier.Range);
         else if (!IsAssignable(ntype, otype))
             Report($"Cannot assign {ntype} to {otype}.", node.NewValue.FullRange);
+
+        node.NewValue = Calculate(node.NewValue, otype);
     }
 
     private void ValidatePlusAssign(PlusAssignNode node)
@@ -567,6 +616,7 @@ public class Validator
             Report($"Cannot plusassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value, isPlus: true);
+        node.Value = Calculate(node.Value, type);
     }
 
     private void ValidateMinusAssign(MinusAssignNode node)
@@ -580,6 +630,7 @@ public class Validator
             Report($"Cannot minusassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value);
+        node.Value = Calculate(node.Value, type);
     }
 
     private void ValidateMultiplyAssign(MultiplyAssignNode node)
@@ -593,6 +644,7 @@ public class Validator
             Report($"Cannot multiplyassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value);
+        node.Value = Calculate(node.Value, type);
     }
 
     private void ValidateDivideAssign(DivideAssignNode node)
@@ -606,8 +658,8 @@ public class Validator
             Report($"Cannot divideassign on {type}.", node.Identifier.Range);
 
         ValidateAssignOperand(type, node.Value);
-
-        CheckDivisor(node.Value);
+        node.Value = Calculate(node.Value, type);
+        CheckRightSide("/", node.Value, NumberType(type, ""));
     }
 
     private void ValidatePowerAssign(PowerAssignNode node)
@@ -621,6 +673,8 @@ public class Validator
             Report($"Cannot powerassign on {type}.", node.Identifier.Range);
 
         CheckExponent(node.Value);
+        node.Value = Calculate(node.Value, "Int");
+        CheckRightSide("^", node.Value, "Int");
     }
 
     private void ValidateArray(ArrayNode node)
@@ -725,14 +779,6 @@ public class Validator
             return "";
         }
 
-        if (node.Access is NumberNode number &&
-            long.TryParse(number.Value.ToString(), out long index) &&
-            symbol.Length is int length && (index < 0 || index >= length))
-            Report(
-                $"Index {index} is out of range for '{node.Array.Name}' with {length} elements.",
-                node.Access.FullRange
-            );
-
         node.Array.Type = symbol.Type;
         return node.Type = symbol.Type[..^2];
     }
@@ -786,9 +832,6 @@ public class Validator
 
         bool comparison = op is "==" or "!=" or "<" or "<=" or ">" or ">=";
 
-        if (op == "/")
-            CheckDivisor(node.Right);
-
         if (left == "" || right == "")
             return comparison ? "Bool" : "";
 
@@ -804,19 +847,11 @@ public class Validator
         return comparison ? "Bool" : "";
     }
 
-    private void CheckDivisor(ExpressionNode divisor)
-    {
-        if (divisor is NumberNode n && n.Value.ToString()!.All(c => c is '-' or '0' or '.'))
-            Report("Cannot divide by zero.", divisor.FullRange);
-    }
-
     private void CheckExponent(ExpressionNode exponent)
     {
         string type = CheckExpression(exponent);
 
         if (type is not ("Int" or ""))
             Report($"Exponent must be Int, got {type}.", exponent.FullRange);
-        else if (exponent is NumberNode n && long.TryParse(n.Value.ToString(), out long value) && value < 0)
-            Report("Exponent cannot be negative.", exponent.FullRange);
     }
 }

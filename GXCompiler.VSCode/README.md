@@ -5,11 +5,11 @@ Language support for GXCode (`.gxc`) files.
 ## Features
 
 - **Error marking** while you type, with the same messages as the compiler. After a syntax error, the rest of the code is still checked.
-- **Autocomplete** for keywords and for the variables that exist at the cursor. Only what is allowed there is suggested. Statements with a body, such as `repeat`, are inserted as a whole block, and `Tab` jumps to the next gap.
-- **Hover** over a variable to see its type, and the number of elements of an array.
-- **Go to Definition** and **Find All References** for variables, and highlighting of the same variable at the cursor.
-- **Rename** variables. Names that are not allowed or already in use are refused. An output variable without a name, such as `i` in `repeat (3) { ... }`, gets its new name in the loop.
-- **Outline** of the namespace, the entrypoint and its variables.
+- **Autocomplete** for keywords and for the variables and constants that exist at the cursor. Only what is allowed there is suggested. Statements with a body, such as `repeat`, are inserted as a whole block, and `Tab` jumps to the next gap.
+- **Hover** over a variable to see its type, and the number of elements of an array. A constant also shows its calculated value.
+- **Go to Definition** and **Find All References** for variables and constants, and highlighting of the same variable at the cursor.
+- **Rename** variables and constants. Names that are not allowed or already in use are refused. An output variable without a name, such as `i` in `repeat (3) { ... }`, gets its new name in the loop.
+- **Outline** of the namespace, the entrypoint, and all variables and constants.
 - **Syntax highlighting** for keywords, types, classes, functions, strings, numbers, operators, comments, and the `#ns` and `using` directives. Unknown escape sequences in strings are marked as invalid.
 - **Comment toggling** for line comments (`// ...`) and block comments (`/// ... ///`).
 - **Bracket matching** for `{}`, `[]` and `()`.
@@ -18,7 +18,7 @@ Language support for GXCode (`.gxc`) files.
 
 The extension covers editing only. To run GXCode programs, you need [GXCompiler](https://github.com/LukasGX/GXCompiler).
 
-Variables can only be renamed if the code has no syntax errors. If a closing brace is missing, the error is marked at the end of the file.
+Variables and constants can only be renamed if the code has no syntax errors. If a closing brace is missing, the error is marked at the end of the file.
 
 ## Usage
 

@@ -35,6 +35,7 @@ public enum TokenType
     Int,
     Dec,
     Bool,
+    Const,
     Rex,
     Number,
     Identifier,

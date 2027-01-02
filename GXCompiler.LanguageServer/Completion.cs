@@ -30,6 +30,7 @@ public static class Completion
     public static List<CompletionItem> Create(Document document, Position position)
     {
         Cursor cursor = Cursor.Find(document.Source, position);
+        // Variables and constants
         IEnumerable<Symbol> variables = (cursor.Block?.Variables ?? []).DistinctBy(variable => variable.Name);
 
         return cursor.Place switch
@@ -37,15 +38,20 @@ public static class Completion
             Place.OutsideOfEntrypoint => Words(OutsideOfEntrypoint(document.Result.Program, position)),
             Place.DirectiveType => Words(["ns"]),
             Place.Statement when cursor.Block is OpenBlock block => block.SwitchType is null
-                ? [.. Items(variables.Where(variable => !IsArray(variable))), .. Words(Statements(block))]
+                ? [.. Items(variables.Where(variable => !IsArray(variable) && !variable.IsConstant)), .. Words(Statements(block))]
                 : Words(["case", "default"]),
             Place.AfterElse => Words(["if"]),
+            Place.ConstantType => Words(["int", "dec", "str", "bool"]),
             Place.Expression =>
-                [.. Items(variables.Where(variable => !IsBeingDeclared(variable, cursor.Block))), .. Words(["true", "false"])],
+                [.. Items(variables.Where(variable => IsAllowedInExpression(variable, cursor.Block))), .. Words(["true", "false"])],
             Place.AfterValue => Words(["xor"]),
             Place.ArrayName => Items(variables.Where(variable => IsArray(variable) || variable.Type == "")),
             Place.SwitchVariable => Items(variables.Where(variable => !IsArray(variable))),
-            Place.CaseValue when cursor.Block?.SwitchType is "Bool" or "" => Words(["true", "false"]),
+            Place.CaseValue =>
+            [
+                .. Items(variables.Where(variable => variable.IsConstant && Fits(variable.Type, cursor.Block?.SwitchType))),
+                .. Words(cursor.Block?.SwitchType is "Bool" or "" ? ["true", "false"] : [])
+            ],
             _ => []
         };
     }
@@ -58,6 +64,8 @@ public static class Completion
 
         if (program.Directives.Count == 0)
             yield return "#ns";
+
+        yield return "const";
     }
 
     private static IEnumerable<string> Statements(OpenBlock block)
@@ -68,7 +76,7 @@ public static class Completion
             yield return "else";
         }
 
-        foreach (string word in (string[])["out", "shout", "exit", "int", "dec", "str", "bool", "if", "switch", "repeat", "iterate", "while"])
+        foreach (string word in (string[])["out", "shout", "exit", "const", "int", "dec", "str", "bool", "if", "switch", "repeat", "iterate", "while"])
             yield return word;
 
         if (block.IsInLoop)
@@ -80,10 +88,18 @@ public static class Completion
 
     private static bool IsArray(Symbol variable) => variable.Type.EndsWith("[]");
 
-    /// <summary>In "int a = a", the second one does not exist yet.</summary>
-    private static bool IsBeingDeclared(Symbol variable, OpenBlock? block)
+    /// <summary>
+    /// In "int a = a", the second one does not exist yet. The value of a constant can only contain other constants.
+    /// </summary>
+    private static bool IsAllowedInExpression(Symbol variable, OpenBlock? block)
     {
-        return block?.LastStatement is VariableDeclarationNode declaration && declaration.NameRange == variable.NameRange;
+        return block?.LastStatement is not VariableDeclarationNode declaration ||
+            declaration.NameRange != variable.NameRange && (variable.IsConstant || !declaration.IsConstant);
+    }
+
+    private static bool Fits(string type, string? switchType)
+    {
+        return type == switchType || type == "Int" && switchType == "Dec" || type == "" || switchType is null or "";
     }
 
     private static List<CompletionItem> Items(IEnumerable<Symbol> variables)
@@ -92,7 +108,7 @@ public static class Completion
         {
             Label = variable.Name,
             Detail = Variables.TypeName(variable),
-            Kind = CompletionItemKind.Variable,
+            Kind = variable.IsConstant ? CompletionItemKind.Constant : CompletionItemKind.Variable,
             // Variables come before words.
             SortText = $"0{variable.Name}"
         })];

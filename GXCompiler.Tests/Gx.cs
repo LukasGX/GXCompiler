@@ -72,9 +72,12 @@ internal static class Gx
     public static List<string> Validate(string body) => ValidateProgram(InEntrypoint(body));
 
     /// <summary>Compiles statements inside an entrypoint to assembly.</summary>
-    public static string Compile(string body)
+    public static string Compile(string body) => CompileProgram(InEntrypoint(body));
+
+    /// <summary>Compiles a whole program to assembly.</summary>
+    public static string CompileProgram(string source)
     {
-        ProgramNode program = Parse(InEntrypoint(body));
+        ProgramNode program = Parse(source);
         new Validator().Val(program);
         return new CodeGenerator().Gen(program);
     }

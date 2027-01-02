@@ -7,7 +7,7 @@ namespace GXCompiler.Tests.Unit;
 /// <summary>In these tests, ¦ is the cursor. It is not part of the source.</summary>
 public class CompletionTests
 {
-    private const string Statements = "out shout exit int dec str bool if switch repeat iterate while";
+    private const string Statements = "out shout exit const int dec str bool if switch repeat iterate while";
 
     [Theory]
     // Start of a statement
@@ -49,6 +49,15 @@ public class CompletionTests
     [InlineData("out true ¦", "xor")]
     [InlineData("if (true x¦) {}", "xor")]
     [InlineData("out (true) ¦;", "xor")]
+    // Constants cannot be changed, and their values can only contain constants
+    [InlineData("const int A = 1; int b = 2; ¦", "b " + Statements)]
+    [InlineData("const ¦", "int dec str bool")]
+    [InlineData("const int A = 1; int b = 2; out ¦", "A b true false")]
+    [InlineData("const int A = 1; int b = 2; int c = ¦", "A b true false")]
+    [InlineData("const int A = 1; int b = 2; const int C = ¦", "A true false")]
+    [InlineData("const int A = 1; const dec B = 1; const str C = \"\"; int d = 1; switch (d) { case ¦ }", "A")]
+    [InlineData("const int A = 1; const dec B = 1; const str C = \"\"; dec d = 1; switch (d) { case ¦ }", "A B")]
+    [InlineData("const bool A = true; bool b = A; switch (b) { case ¦ }", "A true false")]
     // Only fitting variables
     [InlineData("int a = 1; str[] s = [\"a\"]; iterate (¦) {}", "s")]
     [InlineData("int a = 1; str[] s = [\"a\"]; switch (¦) {}", "a")]
@@ -85,16 +94,23 @@ public class CompletionTests
     }
 
     [Theory]
-    [InlineData("¦", "entrypoint #ns")]
-    [InlineData("en¦", "entrypoint #ns")]
-    [InlineData("entrypoint¦", "entrypoint #ns")]
+    [InlineData("¦", "entrypoint #ns const")]
+    [InlineData("en¦", "entrypoint #ns const")]
+    [InlineData("entrypoint¦", "entrypoint #ns const")]
     [InlineData("#¦", "ns")]
     [InlineData("#n¦", "ns")]
     [InlineData("#ns ¦", "")]
-    [InlineData("#ns Demo\n¦", "entrypoint")]
-    [InlineData("¦\nentrypoint() {}", "#ns")]
-    [InlineData("#ns Demo\nentrypoint() {}\n¦", "")]
-    [InlineData("entrypoint¦() {}", "entrypoint #ns")]
+    [InlineData("#ns Demo\n¦", "entrypoint const")]
+    [InlineData("¦\nentrypoint() {}", "#ns const")]
+    [InlineData("#ns Demo\nentrypoint() {}\n¦", "const")]
+    [InlineData("entrypoint¦() {}", "entrypoint #ns const")]
+    // Constants
+    [InlineData("const ¦", "int dec str bool")]
+    [InlineData("const int ¦", "")]
+    [InlineData("const int A = ¦", "true false")]
+    [InlineData("const int A = 1;\nconst int B = ¦;\nentrypoint() {}", "A true false")]
+    [InlineData("const int A = 1;\nentrypoint() { out ¦ }", "A true false")]
+    [InlineData("entrypoint() { out ¦ }\nconst int A = 1;", "true false")]
     [InlineData("entrypoint(¦", "")]
     [InlineData("entrypoint() {} } ¦", "")]
     public void Suggestions_outside_of_the_entrypoint(string source, string expected)

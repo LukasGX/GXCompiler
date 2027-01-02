@@ -9,8 +9,31 @@ public partial class Parser
     /// </summary>
     private VariableDeclarationNode ParseDeclaration()
     {
-        string type = Advance().TokenType.ToString();
+        return ParseDeclaration(Advance().TokenType.ToString());
+    }
 
+    /// <summary>Parses "const type name = value;".</summary>
+    private VariableDeclarationNode ParseConstant()
+    {
+        Advance();
+        Note(Place.ConstantType);
+        string type = "";
+
+        if (IsType(Current.TokenType))
+            type = Advance().TokenType.ToString();
+        else
+            Report(
+                $"Expected {TokenType.Str} or {TokenType.Int} or {TokenType.Dec} or {TokenType.Bool}, got {Current.TokenType}",
+                MissingRange);
+
+        VariableDeclarationNode declaration = ParseDeclaration(type);
+        declaration.IsConstant = true;
+        return declaration;
+    }
+
+    /// <summary>Parses what follows the type. The type is empty if it is missing.</summary>
+    private VariableDeclarationNode ParseDeclaration(string type)
+    {
         if (Current.TokenType == TokenType.LeftBracket &&
             tokens[position + 1].TokenType == TokenType.RightBracket)
             return ParseArrayDeclaration(type + "[]");

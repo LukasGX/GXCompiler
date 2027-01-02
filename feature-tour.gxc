@@ -1,5 +1,8 @@
 #ns FeatureTour
 
+const int SECONDS_PER_DAY = 60 * 60 * 24;
+const str PREFIX = "Day " + "length: ";
+
 entrypoint() {
     str language = "GXCode";
     int year = 2026;
@@ -45,6 +48,13 @@ entrypoint() {
     d++;
     d ^= 2;
     out d;
+
+    out "== Constants ==";
+    const int WEEK = SECONDS_PER_DAY * 7;
+    const dec HALF = 1 / 2;
+    out PREFIX;
+    out SECONDS_PER_DAY;
+    out WEEK * HALF;
 
     out "== Arrays ==";
     str[] names = ["Ada", "Alan", "Grace"];

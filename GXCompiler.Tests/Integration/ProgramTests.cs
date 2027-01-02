@@ -18,6 +18,7 @@ public class ProgramTests
     [InlineData("9223372036854775807", "9223372036854775807")]
     [InlineData("1.5", "1.5")]
     [InlineData("-0.1", "-0.1")]
+    [InlineData("3092535278770144000.0", "3092535278770144000")]
     [InlineData("true", "true")]
     [InlineData("false", "false")]
     public Task Out_literal(string literal, string expected) => AssertPrints($"out {literal};", expected);

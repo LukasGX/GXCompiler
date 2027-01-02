@@ -19,7 +19,7 @@ public static class Renaming
         CheckIsPossible(result);
 
         if (!IsName(newName))
-            throw new RenameException($"'{newName}' is not a valid variable name.");
+            throw new RenameException($"'{newName}' is not a valid name.");
 
         if (newName == variable.Name)
             return [];
