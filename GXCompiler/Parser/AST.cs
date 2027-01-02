@@ -546,6 +546,22 @@ public class BinaryExpressionNode(string op, ExpressionNode left, ExpressionNode
     }
 }
 
+/// <summary>A value that is turned into another type, such as d | int.</summary>
+public class ConversionNode(ExpressionNode value, string type) : ExpressionNode
+{
+    public ExpressionNode Value = value;
+
+    /// <summary>The type that the value is converted to.</summary>
+    public string Type = type;
+
+    public override void Display(string indent = "", bool isLast = true)
+    {
+        Console.WriteLine($"{indent}{(isLast ? "└── " : "├── ")}ConversionNode: {Type}");
+
+        Value.Display(indent + (isLast ? "    " : "│   "), true);
+    }
+}
+
 public class UnaryExpressionNode(string op, ExpressionNode operand) : ExpressionNode
 {
     public string Operator = op;

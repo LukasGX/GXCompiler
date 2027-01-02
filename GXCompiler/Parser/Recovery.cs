@@ -12,6 +12,7 @@ public enum Place
     Statement,
     AfterElse,
     ConstantType,
+    ConversionType,
     Expression,
     AfterValue,
     ArrayName,
@@ -102,6 +103,19 @@ public partial class Parser
         return type is TokenType.Str or TokenType.Int or TokenType.Dec or TokenType.Bool;
     }
 
+    /// <summary>
+    /// Whether a token is the type in "value | type". A type in a new line with a name behind it
+    /// rather starts a declaration, and the type after the pipe is missing.
+    /// </summary>
+    private bool IsConversionType(int index)
+    {
+        if (index == 0 || tokens[index - 1].TokenType != TokenType.Pipe || !IsType(tokens[index].TokenType))
+            return false;
+
+        bool isFirstInLine = tokens[index].Line > tokens[index - 1].Line;
+        return !isFirstInLine || tokens[index + 1].TokenType is not (TokenType.Identifier or TokenType.LeftBracket);
+    }
+
     /// <summary>Moves to the next token of one of these types, but only if it belongs to the same statement.</summary>
     private bool MoveTo(params TokenType[] types)
     {
@@ -117,7 +131,7 @@ public partial class Parser
                 return true;
             }
 
-            if (StartsStatement(type) || type is TokenType.Semicolon or TokenType.LeftBrace or TokenType.RightBrace
+            if (StartsStatement(type) && !IsConversionType(i) || type is TokenType.Semicolon or TokenType.LeftBrace or TokenType.RightBrace
                 or TokenType.Entrypoint or TokenType.Hashtag)
                 return false;
         }
@@ -135,7 +149,8 @@ public partial class Parser
         while (Current.TokenType is not (TokenType.LeftBrace or TokenType.RightBrace or TokenType.EOF))
         {
             if (position > start &&
-                (StartsStatement(Current.TokenType) || Current.TokenType == TokenType.Identifier && IsFirstInLine()))
+                (StartsStatement(Current.TokenType) && !IsConversionType(position) ||
+                    Current.TokenType == TokenType.Identifier && IsFirstInLine()))
                 return;
 
             if (isTopLevel && Current.TokenType is TokenType.Entrypoint or TokenType.Hashtag)

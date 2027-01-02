@@ -49,6 +49,9 @@ global IndexOutOfRange
 global IntegerOverflow
 global CheckDec
 global DecToInt
+global IntToStr
+global DecToStr
+global BoolToStr
 
 ; Prints the index error to stderr and exits with code 1. Never returns.
 IndexOutOfRange:
@@ -263,6 +266,8 @@ Concat:
     mov r10, rcx        ; left length
 
     lea rax, [rsi + rcx]
+    cmp rax, rdi        ; right is already behind left, such as a number that was just converted
+    je .adjacent
     cmp rax, [rel heap_top]
     je .append
 
@@ -290,6 +295,11 @@ Concat:
 
     mov [rel heap_top], rdi
     lea rdx, [r10 + r9]
+    ret
+
+.adjacent:
+    mov rax, rsi
+    add rdx, rcx
     ret
 
 .left:
@@ -345,66 +355,118 @@ PrintStr:
     add rsp, 32
     ret
 
+; Prints the number in rdi followed by a newline.
 PrintInt:
+    mov rsi, rdi
     sub rsp, 32
+    mov rdi, rsp
+    call WriteInt
+    jmp PrintNumber
 
-    lea rsi, [rsp + 32]
-    mov byte [rsi - 1], 10
-    dec rsi
+; Prints the double in xmm0 followed by a newline.
+PrintDec:
+    sub rsp, 32
+    mov rdi, rsp
+    call WriteDec
 
-    mov r9, 1
-
-    mov rax, rdi
-    xor r10, r10
-
-    test rax, rax
-    jns .convert
-
-    mov r10, 1
-    neg rax
-
-.convert:
-    xor edx, edx
-    mov rcx, 10
-    div rcx
-
-    add dl, '0'
-
-    dec rsi
-    mov [rsi], dl
-    inc r9
-
-    test rax, rax
-    jnz .convert
-
-    test r10, r10
-    jz .print
-
-    dec rsi
-    mov byte [rsi], '-'
-    inc r9
-
-.print:
-    mov rax, 1
-    mov rdi, 1
-    mov rdx, r9
+; Prints the text from rsp to rdi followed by a newline, and frees its 32 bytes.
+PrintNumber:
+    mov byte [rdi], 10
+    inc rdi
+    mov rsi, rsp
+    mov rdx, rdi
+    sub rdx, rsp
+    mov eax, 1
+    mov edi, 1
     syscall
 
     add rsp, 32
     ret
 
-; PrintDec: prints the double in xmm0 followed by a newline.
+; Converts the number in rdi to a string. Leaves the address in rax and the length in rdx.
+IntToStr:
+    push rdi
+    mov rdx, 32
+    call ReserveMemory
+    pop rsi
+
+    mov rdi, [rel heap_top]
+    call WriteInt
+    jmp EndStr
+
+; Converts the double in xmm0 to a string. Leaves the address in rax and the length in rdx.
+DecToStr:
+    mov rdx, 32
+    call ReserveMemory
+
+    mov rdi, [rel heap_top]
+    call WriteDec
+
+; Makes the text from heap_top to rdi the newest string.
+EndStr:
+    mov rax, [rel heap_top]
+    mov rdx, rdi
+    sub rdx, rax
+    mov [rel heap_top], rdi
+    ret
+
+; Converts the Bool in rdi to a string. Leaves the address in rax and the length in rdx.
+BoolToStr:
+    lea rax, [rel bool_true]
+    mov edx, bool_true_len - 1      ; without the newline
+    test dil, dil
+    jnz .done
+
+    lea rax, [rel bool_false]
+    mov edx, bool_false_len - 1
+
+.done:
+    ret
+
+; Writes the number in rsi as text to rdi, which ends up directly behind the text.
+; Needs at most 20 bytes.
+WriteInt:
+    mov rax, rsi
+    test rax, rax
+    jns .positive
+
+    mov byte [rdi], '-'
+    inc rdi
+    neg rax
+
+.positive:
+    sub rsp, 24
+    lea rsi, [rsp + 24]
+    mov rcx, 10
+
+.digit:
+    xor edx, edx
+    div rcx
+    add dl, '0'
+    dec rsi
+    mov [rsi], dl
+    test rax, rax
+    jnz .digit
+
+    lea rcx, [rsp + 24]
+    sub rcx, rsi
+    rep movsb
+
+    add rsp, 24
+    ret
+
+; Writes the double in xmm0 as text to rdi, which ends up directly behind the text.
+; Needs at most 26 bytes, so 32 are always enough.
 ; Uses the Ryu algorithm to find the shortest decimal digits that round-trip.
-PrintDec:
+WriteDec:
     push rbx
     push rbp
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 96                     ; [rsp..rsp+63] output text, [rsp+64..rsp+95] digit scratch
+    sub rsp, 32                     ; digit scratch
 
-    mov rdi, rsp                    ; rdi = output write pointer
     movq rbx, xmm0
     btr rbx, 63                     ; clear sign bit, CF = sign
     jnc .positive
@@ -423,18 +485,18 @@ PrintDec:
     jnz .subnormal
     mov byte [rdi], '0'
     inc rdi
-    jmp .newline
+    jmp .end
 
 .special:
     test rbx, rbx
     jnz .nan
     mov dword [rdi], 'inf'
     add rdi, 3
-    jmp .newline
+    jmp .end
 .nan:
     mov dword [rdi], 'nan'
     add rdi, 3
-    jmp .newline
+    jmp .end
 
 .normal:
     mov r12, 0x0010000000000000
@@ -673,7 +735,7 @@ PrintDec:
     add r15, r11                    ; r15 = decimal exponent, value = rbx * 10^r15
 
     ; write digits of rbx into the scratch area
-    lea r13, [rsp + 96]
+    lea r13, [rsp + 32]
     mov rax, rbx
 .digit_loop:
     xor edx, edx
@@ -683,7 +745,7 @@ PrintDec:
     mov [r13], dl
     test rax, rax
     jnz .digit_loop
-    lea r14, [rsp + 96]
+    lea r14, [rsp + 32]
     sub r14, r13                    ; r14 = digit count, r13 = first digit
     lea r9, [r15 + r14 - 1]         ; r9 = scientific exponent
 
@@ -701,7 +763,7 @@ PrintDec:
     mov rcx, r15
     mov al, '0'
     rep stosb
-    jmp .newline
+    jmp .end
 
 .fraction:
     test r9, r9
@@ -715,7 +777,7 @@ PrintDec:
     sub rcx, r9
     dec rcx
     rep movsb
-    jmp .newline
+    jmp .end
 
 .leading_zero:
     mov word [rdi], '0.'
@@ -727,7 +789,7 @@ PrintDec:
     mov rsi, r13
     mov rcx, r14
     rep movsb
-    jmp .newline
+    jmp .end
 
 .scientific:
     mov al, [r13]
@@ -766,17 +828,8 @@ PrintDec:
     mov [rdi + 1], dl
     add rdi, 2
 
-.newline:
-    mov byte [rdi], 10
-    inc rdi
-    mov rsi, rsp
-    mov rdx, rdi
-    sub rdx, rsp
-    mov eax, 1
-    mov edi, 1
-    syscall
-
-    add rsp, 96
+.end:
+    add rsp, 32
     pop r15
     pop r14
     pop r13

@@ -49,6 +49,7 @@ Even numbers: ****
 - The place a result is written to decides how it is calculated: `dec d = 1 / 2;` gives `0.5`, while `int x = 1 / 2;` gives `0` ([ADR 0001](docs/adr/0001-target-type-decides-arithmetic.md)).
 - `const int DAY = 60 * 60 * 24;` declares a constant, inside or outside of `entrypoint`. The compiler calculates its value and every other expression without variables, so an error in one, such as a division by zero, is a compile error ([ADR 0003](docs/adr/0003-constant-expressions-are-calculated-at-compile-time.md)).
 - If you do not name an output variable, `repeat (3) { ... }` provides the current count as `i`, starting at 0, and `iterate (numbers) { ... }` provides the current element as `e`.
+- `value | type` converts a value: `2.9 | int` cuts off the fraction and gives `2`, and `"Sum: " + sum | str` joins a number to a string. The conversion applies only to the value directly before it, so a calculation needs parentheses, such as `(a + b) | int`.
 - `^` means power, not XOR: `2 ^ 3` is `8`.
 - A `case` does not need a `break`. Inside a `switch`, `break` and `continue` apply to the surrounding loop.
 - Number overflow, division by zero and an out-of-range array index stop the program with an error message and exit code 1.
@@ -90,7 +91,7 @@ These features are not supported yet, but will be implemented eventually:
 - Assigning array elements
 - Array and string length
 - User input
-- Explicit type conversion
+- Converting strings to numbers
 - A command line interface
 
 ## Development

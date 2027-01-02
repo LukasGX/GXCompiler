@@ -56,6 +56,14 @@ entrypoint() {
     out SECONDS_PER_DAY;
     out WEEK * HALF;
 
+    out "== Conversions ==";
+    out 2.9 | int;
+    out "Year: " + year | str;
+    out (year + version) | str + "!";
+    dec wholeHalf = (7 / 2) | int;
+    out wholeHalf;
+    out 2.9 | int | str + " and " + stable | str;
+
     out "== Arrays ==";
     str[] names = ["Ada", "Alan", "Grace"];
     int[] scores = [82, 45, n];

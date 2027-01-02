@@ -42,6 +42,7 @@ public static class Completion
                 : Words(["case", "default"]),
             Place.AfterElse => Words(["if"]),
             Place.ConstantType => Words(["int", "dec", "str", "bool"]),
+            Place.ConversionType => Words(["int", "dec", "str"]),
             Place.Expression =>
                 [.. Items(variables.Where(variable => IsAllowedInExpression(variable, cursor.Block))), .. Words(["true", "false"])],
             Place.AfterValue => Words(["xor"]),

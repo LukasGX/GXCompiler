@@ -13,6 +13,7 @@ public class RenamingTests
     [InlineData("repeat (2 | «n») { out n; } repeat (2 | n) { out n; }", "repeat (2 | total) { out total; } repeat (2 | n) { out n; }")]
     // An output variable without a name gets one
     [InlineData("repeat (3) { out «i»; }", "repeat (3 | total) { out total; }")]
+    [InlineData("repeat (2.5 | int) { out «i» | str; }", "repeat (2.5 | int | total) { out total | str; }")]
     [InlineData("repeat ((1 + 2) ) {\n out i + «i»; }", "repeat ((1 + 2) | total ) {\n out total + total; }")]
     [InlineData("str[] s = [\"a\"]; iterate (s) { out «e»; }", "str[] s = [\"a\"]; iterate (s | total) { out total; }")]
     // Errors that exist already do not matter

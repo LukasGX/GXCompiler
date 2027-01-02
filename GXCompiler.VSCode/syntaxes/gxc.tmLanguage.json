@@ -10,6 +10,7 @@
 		{ "include": "#types" },
 		{ "include": "#constants" },
 		{ "include": "#numbers" },
+		{ "include": "#conversions" },
 		{ "include": "#outputVariables" },
 		{ "include": "#operators" },
 		{ "include": "#functions" },
@@ -114,6 +115,13 @@
 		"numbers": {
 			"name": "constant.numeric.gxc",
 			"match": "(?<![\\p{L}\\p{Nd}_])\\d+(\\.\\d*)?"
+		},
+		"conversions": {
+			"match": "(?<!\\|)(\\|)(?!\\|)\\s*(str|int|dec|bool)\\b",
+			"captures": {
+				"1": { "name": "keyword.operator.conversion.gxc" },
+				"2": { "name": "storage.type.gxc" }
+			}
 		},
 		"outputVariables": {
 			"match": "(?<!\\|)(\\|)(?!\\|)\\s*(\\p{L}[\\p{L}\\p{Nd}_]*)?",

@@ -4,10 +4,13 @@ namespace GXCompiler.GXParser;
 
 /// <summary>
 /// Parses expressions into a tree. One method per precedence level, weakest first:
-/// || xor, &amp;&amp;, !, comparison, + -, * /, unary minus, ^.
+/// || xor, &amp;&amp;, !, comparison, + -, * /, unary minus, ^, conversion.
 /// </summary>
 public partial class Parser
 {
+    /// <summary>A pipe without a type behind it ends the expression, because the name of an output variable follows.</summary>
+    private bool canEndWithPipe = false;
+
     /// <summary>Like ParseExpression, but with its own message if the expression is missing.</summary>
     private ExpressionNode ParseExpression(TokenType stop, string emptyMessage)
     {
@@ -65,19 +68,18 @@ public partial class Parser
     private ExpressionNode ParseNegation()
     {
         // The lexer attaches the minus to the number, but ^ goes first: -2 ^ 2 is -(2 ^ 2).
-        if (Current.TokenType == TokenType.Number && Current.Value.StartsWith('-') &&
-            tokens[position + 1].TokenType == TokenType.Power)
+        if (Current.TokenType == TokenType.Number && Current.Value.StartsWith('-') && IsPowerAfterNumber())
         {
             Token tk = Advance();
             NumberNode number = new(tk.Value[1..])
             {
                 Range = tk.Range with { Start = tk.Position with { Column = tk.Column + 1 } }
             };
-            return Unary(tk, "-", ParsePowerOf(number));
+            return Unary(tk, "-", ParsePowerOf(ParseConversions(number)));
         }
 
         if (Current.TokenType != TokenType.Minus)
-            return ParsePowerOf(ParseOperand());
+            return ParsePowerOf(ParseConversions(ParseOperand()));
 
         Token minus = Advance();
         ExpressionNode operand = ParseNegation();
@@ -97,6 +99,62 @@ public partial class Parser
 
         Token op = Advance();
         return Binary(op, number, ParseNegation());
+    }
+
+    /// <summary>Whether the current number is followed by ^, ignoring conversions in between.</summary>
+    private bool IsPowerAfterNumber()
+    {
+        int next = position + 1;
+
+        while (tokens[next].TokenType == TokenType.Pipe && IsConversionType(next + 1))
+            next += 2;
+
+        return tokens[next].TokenType == TokenType.Power;
+    }
+
+    /// <summary>Parses any number of "| type" behind a value, from left to right.</summary>
+    private ExpressionNode ParseConversions(ExpressionNode value)
+    {
+        while (Current.TokenType == TokenType.Pipe)
+        {
+            bool hasType = IsConversionType(position + 1);
+
+            if (!hasType && canEndWithPipe)
+                return value;
+
+            Token pipe = Advance();
+
+            if (!hasType)
+            {
+                Note(Place.ConversionType);
+                Report($"Expected a type, got {Current.TokenType}", MissingRange);
+
+                // This is probably a type with a typing error.
+                if (Current.TokenType == TokenType.Identifier && !IsFirstInLine())
+                    Advance();
+
+                return new UnreadableExpressionNode(value) { Range = value.FullRange };
+            }
+
+            Token type = Advance();
+            value = new ConversionNode(value, type.TokenType.ToString())
+            {
+                Range = Join(pipe.Range, type.Range),
+                FullRange = Join(value.FullRange, type.Range)
+            };
+        }
+
+        return value;
+    }
+
+    /// <summary>Parses an expression in parentheses or brackets, where no output variable can follow.</summary>
+    private ExpressionNode ParseInner(Func<ExpressionNode> parse)
+    {
+        bool outer = canEndWithPipe;
+        canEndWithPipe = false;
+        ExpressionNode inner = parse();
+        canEndWithPipe = outer;
+        return inner;
     }
 
     private ExpressionNode ParseOperand()
@@ -122,7 +180,7 @@ public partial class Parser
                     return identifier;
 
                 Advance();
-                ExpressionNode index = ParseExpression(TokenType.RightBracket, "Array index cannot be empty");
+                ExpressionNode index = ParseInner(() => ParseExpression(TokenType.RightBracket, "Array index cannot be empty"));
 
                 // Without the bracket, the index may contain what should follow it.
                 if (Current.TokenType != TokenType.RightBracket)
@@ -141,7 +199,7 @@ public partial class Parser
                 };
 
             default:
-                ExpressionNode inner = ParseExpression();
+                ExpressionNode inner = ParseInner(ParseExpression);
                 Token paren = Expect(TokenType.RightParen);
                 inner.FullRange = Join(tk.Range, paren.Range);
                 return inner;

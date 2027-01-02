@@ -56,6 +56,9 @@ public partial class CodeGenerator
         extern IntegerOverflow
         extern CheckDec
         extern DecToInt
+        extern IntToStr
+        extern DecToStr
+        extern BoolToStr
 
         _start:
             {string.Join("\n\t", sections["section .text"])}
@@ -493,7 +496,7 @@ public partial class CodeGenerator
     {
         ExpressionNode value = node.Value!;
 
-        if (value is ArrayAccessNode or BinaryExpressionNode or UnaryExpressionNode)
+        if (value is ArrayAccessNode or BinaryExpressionNode or UnaryExpressionNode or ConversionNode)
         {
             // Calculate first, so that a runtime error does not leave a lone prefix behind.
             IdentifierNode tmp = new($"tmp_{++LastId}") { Type = TypeOf(value) };

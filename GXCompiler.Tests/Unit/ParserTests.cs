@@ -15,6 +15,7 @@ public class ParserTests
     {
         BinaryExpressionNode b => $"({Show(b.Left)} {b.Operator} {Show(b.Right)})",
         UnaryExpressionNode u => $"({u.Operator}{Show(u.Operand)})",
+        ConversionNode c => $"({Show(c.Value)} | {c.Type})",
         NumberNode n => n.Value.ToString()!,
         IdentifierNode i => i.Name,
         LiteralNode l => $"\"{l.Value}\"",
@@ -103,6 +104,17 @@ public class ParserTests
     [InlineData("a < 1 && b >= 2", "((a < 1) && (b >= 2))")]
     [InlineData("a[i + 1] * 2", "(a[(i + 1)] * 2)")]
     [InlineData("a[b[0]]", "a[b[0]]")]
+    [InlineData("d | int", "(d | Int)")]
+    [InlineData("(d) | int", "(d | Int)")]
+    [InlineData("d | int | str", "((d | Int) | Str)")]
+    [InlineData("a + b | dec", "(a + (b | Dec))")]
+    [InlineData("(a + b) | dec * c", "(((a + b) | Dec) * c)")]
+    [InlineData("a ^ b | int ^ c", "(a ^ ((b | Int) ^ c))")]
+    [InlineData("-d | int", "(-(d | Int))")]
+    [InlineData("-2.5 | int", "(-2.5 | Int)")]
+    [InlineData("-2.5 | int ^ 2", "(-((2.5 | Int) ^ 2))")]
+    [InlineData("a[d | int] | str", "(a[(d | Int)] | Str)")]
+    [InlineData("a | str == b || c", "(((a | Str) == b) || c)")]
     public void Expression_structure(string source, string expected)
     {
         Assert.Equal(expected, Show(Gx.ParseStatement<AssignNode>($"x = {source};").NewValue));
@@ -224,6 +236,18 @@ public class ParserTests
     {
         RepeatNode node = Gx.ParseStatement<RepeatNode>(source);
         AssertNumber("3", node.Count);
+        Assert.Equal(output, node.Output.Name);
+    }
+
+    [Theory]
+    [InlineData("repeat (d | int) {}", "(d | Int)", "i")]
+    [InlineData("repeat (d | int | row) {}", "(d | Int)", "row")]
+    [InlineData("repeat (a + d | int | row) {}", "(a + (d | Int))", "row")]
+    [InlineData("repeat ((a + d) | row) {}", "(a + d)", "row")]
+    public void Conversion_in_a_repeat_count(string source, string count, string output)
+    {
+        RepeatNode node = Gx.ParseStatement<RepeatNode>(source);
+        Assert.Equal(count, Show(node.Count));
         Assert.Equal(output, node.Output.Name);
     }
 

@@ -13,7 +13,9 @@ public partial class Parser
         Advance();
 
         Expect(TokenType.LeftParen);
+        canEndWithPipe = true;
         ExpressionNode xpn = ParseExpression();
+        canEndWithPipe = false;
 
         IdentifierNode? output = ParseOutputVariable();
 

@@ -78,6 +78,23 @@ public class ConstantTests
             foreach (int exponent in (int[])[0, 1, 2, 7, 15])
                 cases.Add(($"dec a = {number}; int b = {exponent};", "dec r = -(a ^ b); out r;", $"dec s = -(({number}) ^ {exponent}); out s;"));
 
+        void AddConversions(string type, string[] values, string[] targets)
+        {
+            foreach (string value in values)
+                foreach (string target in targets)
+                    if (Gx.Validate($"{target} r = ({value}) | {target};").Count == 0)
+                        cases.Add(($"{type} a = {value};", $"{target} r = a | {target}; out r;", $"{target} s = ({value}) | {target}; out s;"));
+        }
+
+        AddConversions("int", ints, ["int", "dec", "str"]);
+        AddConversions("dec",
+        [
+            .. decs, "-0.0", "0.5", "-0.9", "2.9", "100.0", "0.0000001", "0.00000012345", "0.00000009", "999999999999999900000.0",
+            "1000000000000000000000.0", "1234567890123456789012.0", "-9223372036854775808.0", "9223372036854774784.0",
+            "1" + new string('0', 300) + ".0", "-0." + new string('0', 307) + "22250738585072014", "0." + new string('0', 323) + "5"
+        ], ["int", "dec", "str"]);
+        AddConversions("bool", ["true", "false"], ["str"]);
+
         Assert.True(cases.Count > 500);
 
         string body = string.Concat(cases.Select(c => $"if (true) {{ {c.Declarations} {c.Variables} {c.Literals} }}\n"));

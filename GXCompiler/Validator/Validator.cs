@@ -748,6 +748,10 @@ public partial class Validator
             case BinaryExpressionNode binary:
                 return binary.Type = CheckBinary(binary);
 
+            case ConversionNode conversion:
+                CheckConversion(conversion);
+                return conversion.Type; // also after an error, because this is what was meant
+
             default:
                 Report($"Unexpected node {node.GetType()}", node.Range);
                 return "";
@@ -781,6 +785,21 @@ public partial class Validator
 
         node.Array.Type = symbol.Type;
         return node.Type = symbol.Type[..^2];
+    }
+
+    private void CheckConversion(ConversionNode node)
+    {
+        string type = CheckExpression(node.Value);
+
+        bool isPossible = node.Type switch
+        {
+            "Str" => IsNumeric(type) || type is "Str" or "Bool",
+            "Int" or "Dec" => IsNumeric(type),
+            _ => false
+        };
+
+        if (!isPossible && type != "")
+            Report($"Cannot convert {type} to {node.Type}.", node.FullRange);
     }
 
     private string CheckUnary(UnaryExpressionNode node)

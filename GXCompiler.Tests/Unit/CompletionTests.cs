@@ -49,6 +49,11 @@ public class CompletionTests
     [InlineData("out true ¦", "xor")]
     [InlineData("if (true x¦) {}", "xor")]
     [InlineData("out (true) ¦;", "xor")]
+    // Conversions
+    [InlineData("out 1 | ¦", "int dec str")]
+    [InlineData("out (1 + 2) | s¦;", "int dec str")]
+    [InlineData("repeat ((1 | ¦", "int dec str")]
+    [InlineData("out 1 | int ¦", "xor")]
     // Constants cannot be changed, and their values can only contain constants
     [InlineData("const int A = 1; int b = 2; ¦", "b " + Statements)]
     [InlineData("const ¦", "int dec str bool")]

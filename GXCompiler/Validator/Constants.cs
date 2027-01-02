@@ -41,6 +41,9 @@ public partial class Validator
             case BinaryExpressionNode binary:
                 return CalculateBinary(binary, target);
 
+            case ConversionNode conversion:
+                return CalculateConversion(conversion);
+
             default:
                 return node;
         }
@@ -114,6 +117,24 @@ public partial class Validator
         };
     }
 
+    /// <summary>The place around a conversion has no influence on the calculation inside it (see ADR 0001).</summary>
+    private ExpressionNode CalculateConversion(ConversionNode node)
+    {
+        node.Value = Calculate(node.Value, node.Type == "Dec" ? "Dec" : "");
+
+        return (node.Type, ValueOf(node.Value, node.Type == "Dec" ? "Dec" : TypeOf(node.Value))) switch
+        {
+            ("Int", long n) => Literal(n, node),
+            ("Int", double d) => LiteralOrOverflow(new BigInteger(d), node), // cuts off the fraction
+            ("Dec", double d) => Literal(d, node),
+            ("Str", string s) => Literal(s, node),
+            ("Str", bool b) => Literal(b ? "true" : "false", node),
+            ("Str", long n) => Literal(n.ToString(CultureInfo.InvariantCulture), node),
+            ("Str", double d) => Literal(DecText(d), node),
+            _ => node
+        };
+    }
+
     /// <summary>
     /// Reports a divisor or an exponent that is never allowed, even if the left side is not known.
     /// Returns whether the right side can be used.
@@ -172,6 +193,7 @@ public partial class Validator
             ArrayAccessNode access => access.Type ?? "",
             UnaryExpressionNode unary => unary.Type ?? "",
             BinaryExpressionNode binary => binary.Type ?? "",
+            ConversionNode conversion => conversion.Type,
             _ => ""
         };
     }
@@ -293,6 +315,19 @@ public partial class Validator
         return text.Contains('.') ? text : text + ".0";
     }
 
+    /// <summary>The same text as WriteDec in runtime.asm.</summary>
+    private static string DecText(double value)
+    {
+        if (value == 0 || Math.Abs(value) is >= 1e-7 and < 1e21)
+            return FormatDec(value) is var plain && plain.EndsWith(".0") ? plain[..^2] : plain;
+
+        // Numbers of this size always have an exponent in the shortest text as well.
+        string shortest = value.ToString("R", CultureInfo.InvariantCulture);
+        int e = shortest.IndexOf('E');
+        int exponent = int.Parse(shortest[(e + 1)..], CultureInfo.InvariantCulture);
+        return $"{shortest[..e]}e{(exponent < 0 ? '-' : '+')}{Math.Abs(exponent):00}";
+    }
+
     /// <summary>The same text can be written in different ways, such as with \n or a real line break.</summary>
     private static string Unescape(string text)
     {
@@ -318,6 +353,7 @@ public partial class Validator
             ArrayAccessNode access => CurrentScope.Lookup(access.Array.Name) is { IsConstant: false } ? access : null,
             UnaryExpressionNode unary => FindNotConstant(unary.Operand),
             BinaryExpressionNode binary => FindNotConstant(binary.Left) ?? FindNotConstant(binary.Right),
+            ConversionNode conversion => FindNotConstant(conversion.Value),
             _ => null
         };
     }

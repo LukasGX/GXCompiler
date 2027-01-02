@@ -20,6 +20,7 @@ public partial class CodeGenerator
             ArrayAccessNode x => x.Type!,
             BinaryExpressionNode b => b.Type!,
             UnaryExpressionNode u => u.Type!,
+            ConversionNode c => c.Type,
             LiteralNode => "Str",
             BoolLiteralNode => "Bool",
             NumberNode n => n.Value.ToString()!.Contains('.') ? "Dec" : "Int",
@@ -60,6 +61,15 @@ public partial class CodeGenerator
                 EmitIntOperands(b.Left, b.Right);
                 EmitIntOperation(b.Operator);
                 break;
+
+            case ConversionNode { Type: "Int" } c when TypeOf(c.Value) == "Dec":
+                EmitDec(c.Value);
+                EmitCode($"call DecToInt");
+                break;
+
+            case ConversionNode { Type: "Int" } c:
+                EmitInt(c.Value, register);
+                return;
 
             default:
                 throw new CodeGeneratorException($"{node.GetType().Name} is not a number.");
@@ -176,6 +186,15 @@ public partial class CodeGenerator
                     EmitCode($"call CheckDec");
                 break;
 
+            case ConversionNode { Type: "Int" } c: // calculates in its own type
+                EmitInt(c);
+                EmitCode($"cvtsi2sd {register}, rax");
+                return;
+
+            case ConversionNode { Type: "Dec" } c:
+                EmitDec(c.Value, register);
+                return;
+
             default:
                 throw new CodeGeneratorException($"{node.GetType().Name} is not a number.");
         }
@@ -285,8 +304,46 @@ public partial class CodeGenerator
                     EmitCode($"mov {lenRegister}, rdx");
                 break;
 
+            case ConversionNode { Type: "Str" } c when TypeOf(c.Value) == "Str":
+                EmitStr(c.Value, register, lenRegister);
+                break;
+
+            case ConversionNode { Type: "Str" } c:
+                EmitToStr(c.Value);
+
+                if (register != "rax")
+                    EmitCode($"mov {register}, rax");
+                if (lenRegister != "rdx")
+                    EmitCode($"mov {lenRegister}, rdx");
+                break;
+
             default:
                 throw new CodeGeneratorException($"{node.GetType().Name} is not a string.");
+        }
+    }
+
+    /// <summary>Converts a number or Bool to the text that out prints. Leaves the address in rax and the length in rdx.</summary>
+    private void EmitToStr(ExpressionNode value)
+    {
+        switch (TypeOf(value))
+        {
+            case "Int":
+                EmitInt(value, "rdi");
+                EmitCode($"call IntToStr");
+                break;
+
+            case "Dec":
+                EmitDec(value);
+                EmitCode($"call DecToStr");
+                break;
+
+            case "Bool":
+                EmitBool(value, "rdi");
+                EmitCode($"call BoolToStr");
+                break;
+
+            case var type:
+                throw new CodeGeneratorException($"Cannot convert {type} to Str.");
         }
     }
 
